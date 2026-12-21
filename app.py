@@ -81,8 +81,29 @@ def _handle_api_error(err: ApiError):
     return resp
 
 
+def _debug_info():
+    import os as _os
+    return {
+        "request_path": request.path,
+        "script_root": request.script_root,
+        "url_rule": str(request.url_rule),
+        "path_info": request.environ.get("PATH_INFO"),
+        "script_name": request.environ.get("SCRIPT_NAME"),
+        "raw_uri": request.environ.get("RAW_URI"),
+        "request_uri": request.environ.get("REQUEST_URI"),
+        "x_headers": {k: v for k, v in request.headers.items() if k.lower().startswith("x-")},
+        "app_dir": APP_DIR,
+        "app_dir_list": sorted(_os.listdir(APP_DIR))[:30],
+        "public_dir": PUBLIC_DIR,
+        "public_exists": _os.path.isdir(PUBLIC_DIR),
+        "public_files": sorted(_os.listdir(PUBLIC_DIR))[:20] if _os.path.isdir(PUBLIC_DIR) else None,
+    }
+
+
 @app.errorhandler(404)
 def _handle_404(_err):
+    if "__debug" in request.args:
+        return jsonify(_debug_info())
     if request.path.startswith("/api/"):
         return jsonify({"error": "알 수 없는 API 경로입니다.", "code": "NOT_FOUND"}), 404
     return send_from_directory(PUBLIC_DIR, "index.html")
@@ -1210,6 +1231,10 @@ def _serve_public(path: str):
 @app.route("/", defaults={"path": ""}, methods=["GET"])
 @app.route("/<path:path>", methods=["GET"])
 def catch_all(path):
+    if "__debug" in request.args:
+        d = _debug_info()
+        d["path"] = path
+        return jsonify(d)
     # Vercel rewrite 가 경로를 /api/index.py 로 바꿔 전달하는 경우까지 방어
     if path in ("api/index.py", "api/index"):
         return send_from_directory(PUBLIC_DIR, "index.html", max_age=0)
