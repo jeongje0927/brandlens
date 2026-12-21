@@ -2,6 +2,12 @@
 
 Vercel 의 `@vercel/python` 런타임은 이 파일의 WSGI `app` 을 그대로 호출한다.
 로컬에서는 `python3 app.py` 로 실행한다.
+
+GenRank.com API v2 호출은 전부 genrank_api.py 의 genrank_get() 한 곳을 지난다:
+    GENRANK_BASE = "https://www.genrank.com/api/v2"
+    requests.get(f"{GENRANK_BASE}/{path}", headers={"Authorization": f"Bearer {GENRANK_API_KEY}"})
+구조: app.py(라우팅) · genrank_api.py(API 클라이언트) · diagnosis.py/scoring.py/workflow.py(진단 계산·월요 워크플로우)
+      · ssr_views.py(서버 렌더링 페이지) · public/app.js(화면 SPA) · README.md(빠른 안내)
 """
 import os
 import sys
