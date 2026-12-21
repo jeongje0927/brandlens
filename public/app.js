@@ -618,7 +618,8 @@
     const tb = aside.querySelector('tbody');
     if (tb) tb.innerHTML = buckets.map((b, i) => `<tr><th><span class="alloc-swatch sw-${i + 1}"></span>${esc(b.label)}</th><td class="num"><b>${esc(wonFmt(b.amount_krw))}</b></td><td class="num muted">${Math.round(b.share_pct || 0)}%</td></tr>`).join('');
     const tfb = aside.querySelector('tfoot td b'); if (tfb) tfb.textContent = wonFmt(a.budget_krw);
-    const nm = aside.querySelector('.aside-head b'); if (nm) nm.textContent = (a.brand && a.brand.name) || '';
+    const nm = aside.querySelector('.aside-head span'); if (nm) nm.textContent = `${(a.brand && a.brand.name) || ''} · ${wonShort(a.budget_krw)} ${ko ? '배분 요약' : 'allocation'}`;
+    const gl = aside.querySelector('.aside-head b'); if (gl) gl.textContent = a.goal_label || '';
     const ft = aside.querySelector('.aside-foot');
     if (ft) ft.innerHTML = `${esc(ko ? '매체 ' : '')}${(a.channels || []).length}${esc(ko ? '곳 · 지역 ' : ' channels · ')}${(a.regions || []).length}${esc(ko ? '곳 · 질문 ' : ' regions · ')}${(a.rival_questions || []).length}${esc(ko ? '개에 배분' : ' questions')} · <a href="#allocator">${esc(ko ? '배분표 내려가기 ↓' : 'See allocation ↓')}</a>`;
   }
@@ -669,7 +670,7 @@
         <div class="frontpage-main">
           <div class="kicker">${esc(t('heroEyebrow'))} · ${esc(ko ? '측정 주 ' : 'Week ')}${esc(wk.label_full || wk.label || '')}</div>
           <h1 class="front-title">${t('frontTitle', { budget: wonShort(budget), goal: esc(goalLabel) })}</h1>
-          <p class="front-lede"><b>${esc(t('personaWho'))}</b> ${esc(up.who || '')} &nbsp;·&nbsp; <b>${esc(t('personaWhen'))}</b> ${esc(up.when || '')}</p>
+          <p class="front-lede"><b>${esc(t('personaWho'))}</b> ${esc(up.who || '')} &nbsp;·&nbsp; <b>${esc(t('personaWhen'))}</b> ${esc(String(up.when || '').split(' (')[0])}</p>
           <p class="front-lede-sub">${t('frontLedeSub')}</p>
           <div class="search-wrap" id="home-search">
             <div class="search-box">
@@ -679,14 +680,9 @@
             </div>
             <div class="suggest hidden" role="listbox"></div>
           </div>
-          <ul class="front-facts">
-            <li><span>${esc(t('factWeek'))}</span><b>${esc(wk.label_full || wk.label || '—')}</b></li>
-            <li><span>${esc(t('factScenario'))}</span><b>${esc(demoName)} · ${esc(wonShort(budget))} · ${esc(goalLabel)}</b></li>
-            <li><span>${esc(t('factSource'))}</span><b>${esc(t('factSourceVal'))}</b></li>
-          </ul>
         </div>
         <aside class="front-aside">
-          <div class="aside-head"><span>${esc(t('asideHead'))}</span><b>${esc(demoName)}</b></div>
+          <div class="aside-head"><span>${esc(demoName)} · ${esc(wonShort(budget))} ${esc(ko ? '배분 요약' : 'allocation')}</span><b>${esc(goalLabel)}</b></div>
           <table class="aside-table"><tbody>${asideRows}</tbody>
             <tfoot><tr><th>${esc(t('allocTotal'))}</th><td class="num"><b>${esc(wonFmt(budget))}</b></td><td class="num muted">100%</td></tr></tfoot></table>
           <p class="aside-foot">${esc(ko ? '매체 ' : '')}${counts.split('/')[0]}${esc(ko ? '곳 · 지역 ' : ' channels · ')}${counts.split('/')[1]}${esc(ko ? '곳 · 질문 ' : ' regions · ')}${counts.split('/')[2]}${esc(ko ? '개에 배분' : ' questions')} · <a href="#allocator">${esc(ko ? '배분표 내려가기 ↓' : 'See allocation ↓')}</a></p>

@@ -502,20 +502,16 @@ def _home_ssr_main(lang, home, full_diag, error=None, alloc=None):
     h.append('<div class="ssr-home">')
     h.append('<section class="frontpage"><div class="frontpage-main">')
     h.append(f'<div class="kicker">AI 검색 마케팅 예산·지역·매체 배분 시뮬레이터 · GenRank.com API v2 · 측정 주 {_e(wk.get("label_full") or wk.get("label"))}</div>')
-    h.append(f'<h1 class="front-title">{"매주 월요일 오전 9시,<br>이번 주 홍보 예산 <em>" + _won(budget_krw, lang) + "</em>을<br>어디에 쓸지 정하는 배분표" if ko else "Monday 9:00 AM — where does this week&#39;s <em>" + _won(budget_krw, lang) + "</em> marketing budget go?"}</h1>')
-    h.append(f'<p class="front-lede"><b>{"누가" if ko else "Who"}</b> {_e(up.get("who"))} &nbsp;·&nbsp; <b>{"언제" if ko else "When"}</b> {_e(up.get("when"))}</p>')
-    h.append(f'<p class="front-lede-sub">{"6개 AI 서비스에 질문 20개를 직접 복붙·캡처하던 약 2시간을, 실제 GenRank.com 데이터로 계산한 " if ko else "2 hours of copy-pasting questions into 6 AI services becomes "}'
-             f'<b>{"매체별·지역별 집행 금액" if ko else "channel and region spend"}</b>{"과 화~금 실행 캘린더(.ics)·매체별 PR 브리프(.md)로 30초 만에 정리합니다." if ko else " with a Tue–Fri .ics calendar and a PR brief (.md)."}</p>')
+    when_txt = (up.get("when") or "").split(" (")[0]
+    h.append(f'<h1 class="front-title">{"매주 월요일 오전 9시, 이번 주 홍보 예산 <em>" + _won(budget_krw, lang) + "</em>을 어디에 쓸지 정하는 배분표" if ko else "Monday 9:00 AM — where does this week&#39;s <em>" + _won(budget_krw, lang) + "</em> marketing budget go?"}</h1>')
+    h.append(f'<p class="front-lede"><b>{"누가" if ko else "Who"}</b> {_e(up.get("who"))} &nbsp;·&nbsp; <b>{"언제" if ko else "When"}</b> {_e(when_txt)}</p>')
+    h.append(f'<p class="front-lede-sub">{"6개 AI에 질문 20개 복붙 2시간 → 실제 GenRank.com 데이터로 " if ko else "2 hours of copy-pasting questions into 6 AI services → "}'
+             f'<b>{"30초 예산 배분표" if ko else "30-second budget allocation"}</b>{" · 화~금 실행 캘린더(.ics) · 매체별 PR 브리프(.md). 예산·목표를 바꾸면 즉시 재계산." if ko else " · Tue–Fri .ics calendar · PR brief (.md)."}</p>')
     h.append('<form class="search-box ssr-search" role="search" action="/" method="get">'
              f'<input type="text" name="q" id="home-search-input" placeholder="{"브랜드 이름을 입력하세요 (예: 스타벅스, 맘스터치, 교촌치킨)" if ko else "Search a brand (e.g. Starbucks)"}" aria-label="{"브랜드 검색" if ko else "Search brand"}">'
              f'<button type="submit" class="btn btn-primary">{"검색" if ko else "Search"}</button></form>')
-    h.append('<ul class="front-facts">')
-    h.append(f'<li><span>{"측정 주" if ko else "Week"}</span><b>{_e(wk.get("label_full") or wk.get("label") or "—")}</b></li>')
-    h.append(f'<li><span>{"기본 시나리오" if ko else "Scenario"}</span><b>{_e(bname)} · {_e(_won(budget_krw, lang))} · {_e(goal_label)}</b></li>')
-    h.append(f'<li><span>{"원천 데이터" if ko else "Source"}</span><b>{"GenRank.com API v2 (출처: GenRank.com)" if ko else "GenRank.com API v2"}</b></li>')
-    h.append('</ul>')
     h.append('</div><aside class="front-aside">')
-    h.append(f'<div class="aside-head"><span>{"이번 주 배분 한눈에" if ko else "This week at a glance"}</span><b>{_e(bname)}</b></div>')
+    h.append(f'<div class="aside-head"><span>{_e(bname)} · {_e(_won(budget_krw, lang))} {"배분 요약" if ko else "allocation"}</span><b>{_e(goal_label)}</b></div>')
     h.append('<table class="aside-table"><tbody>')
     for i, b in enumerate(buckets):
         if not (b.get("amount_krw") or 0):

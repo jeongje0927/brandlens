@@ -357,8 +357,8 @@ window.BRANDLENS_I18N = (function () {
     },
     // ---- BrandLens Allocator (예산·지역·매체 배분 시뮬레이터) ----
     heroEyebrow: 'AI 검색 마케팅 예산·지역·매체 배분 시뮬레이터 · GenRank.com API v2',
-    frontTitle: '매주 월요일 오전 9시,<br>이번 주 홍보 예산 <em>{budget}</em>을<br>어디에 쓸지 정하는 <em>배분표</em>',
-    frontLedeSub: '6개 AI 서비스에 질문 20개를 직접 복붙·캡처하던 약 2시간을, 실제 GenRank.com 데이터로 계산한 <b>매체별·지역별 집행 금액</b>과 화~금 실행 캘린더(.ics)·매체별 PR 브리프(.md)로 30초 만에 정리합니다. 목표를 바꾸면 배분표가 즉시 다시 계산됩니다.',
+    frontTitle: '매주 월요일 오전 9시, 이번 주 홍보 예산 <em>{budget}</em>을 어디에 쓸지 정하는 <em>배분표</em>',
+    frontLedeSub: '6개 AI에 질문 20개 복붙 2시간 → 실제 GenRank.com 데이터로 <b>30초 예산 배분표</b> · 화~금 실행 캘린더(.ics) · 매체별 PR 브리프(.md). 예산·목표를 바꾸면 즉시 재계산.',
     factWeek: '측정 주', factScenario: '이번 주 시나리오', factSource: '원천 데이터',
     factSourceVal: 'GenRank.com API v2 (출처: GenRank.com)',
     asideHead: '이번 주 배분 한눈에', allocTotal: '합계',
@@ -694,7 +694,7 @@ window.BRANDLENS_I18N = (function () {
     // ---- BrandLens Allocator (weekly marketing budget simulator) ----
     heroEyebrow: 'AI search marketing budget·region·media allocator · GenRank.com API v2',
     frontTitle: 'Monday 9:00 AM — where does this week&#39;s <em>{budget}</em> marketing budget go?',
-    frontLedeSub: '2 hours of copy-pasting questions into 6 AI services become <b>channel and region spend</b>, a Tue–Fri .ics calendar and a PR brief (.md) computed from real GenRank.com data. Change the goal and the allocation recalculates instantly.',
+    frontLedeSub: '2 hours of copy-pasting questions into 6 AI services → a <b>30-second budget allocation</b> · Tue–Fri .ics calendar · PR brief (.md), computed from real GenRank.com data.',
     factWeek: 'Measured week', factScenario: 'Scenario', factSource: 'Source',
     factSourceVal: 'GenRank.com API v2 (Source: GenRank.com)',
     asideHead: 'This week at a glance', allocTotal: 'Total',

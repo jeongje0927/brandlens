@@ -189,15 +189,15 @@ a.chip:hover { border-color: var(--ink); text-decoration: none; }
 
 /* ---------- front page (home hero) ---------- */
 .frontpage {
-  max-width: 1180px; margin: 0 auto; padding: 42px 24px 34px;
-  display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.55fr); gap: 44px; align-items: start;
+  max-width: 1180px; margin: 0 auto; padding: 16px 24px 14px;
+  display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.55fr); gap: 28px; align-items: start;
   border-bottom: 1px solid var(--rule-strong);
 }
-.front-title { font-family: var(--serif); font-size: clamp(32px, 4.1vw, 52px); font-weight: 700; line-height: 1.22; letter-spacing: -0.02em; margin: 14px 0 0; }
+.front-title { font-family: var(--serif); font-size: clamp(23px, 2.5vw, 33px); font-weight: 700; line-height: 1.18; letter-spacing: -0.02em; margin: 8px 0 0; }
 .front-title em { font-style: normal; color: var(--terracotta); font-variant-numeric: tabular-nums; }
-.front-lede { margin-top: 20px; font-size: 14px; color: var(--ink-2); line-height: 1.65; }
+.front-lede { margin-top: 10px; font-size: 13.5px; color: var(--ink-2); line-height: 1.6; }
 .front-lede b { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--forest); margin-right: 4px; }
-.front-lede-sub { margin-top: 8px; font-size: 16px; color: var(--ink-2); line-height: 1.65; max-width: 700px; }
+.front-lede-sub { margin-top: 4px; font-size: 14.5px; color: var(--ink-2); line-height: 1.6; max-width: 760px; }
 .front-lede-sub b { color: var(--ink); font-weight: 800; }
 .front-facts { list-style: none; padding: 14px 0 0; margin: 22px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; border-top: 1px solid var(--rule); }
 .front-facts li { min-width: 0; }
@@ -239,7 +239,7 @@ a.chip:hover { border-color: var(--ink); text-decoration: none; }
 .suggest-chips .sug .ic { width: 12px; height: 12px; }
 
 /* ---------- allocator ---------- */
-.alloc { margin-top: 30px; border-top: 3px solid var(--ink); padding-top: 20px; scroll-margin-top: 76px; }
+.alloc { margin-top: 18px; border-top: 3px solid var(--ink); padding-top: 16px; scroll-margin-top: 76px; }
 .alloc-head { display: block; }
 .alloc-title { font-family: var(--serif); font-size: clamp(24px, 2.8vw, 34px); font-weight: 700; letter-spacing: -0.015em; margin-top: 6px; }
 .alloc-sub { margin-top: 8px; font-size: 13.5px; color: var(--ink-2); line-height: 1.6; }
