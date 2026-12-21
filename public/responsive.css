@@ -71,3 +71,19 @@
 }
 
 @media (max-width: 720px) { .hero-persona { flex-direction: column; } }
+
+/* 휴대폰(≤720px) 히어로 영역 넘침 방지 — 긴 칩·검색창이 뷰포트를 넘지 않도록 */
+@media (max-width: 720px) {
+  .hero-inner { padding: 36px 16px 44px; }
+  .hero-copy, .hero-copy > * { min-width: 0; max-width: 100%; }
+  .hero-eyebrow { white-space: normal; flex-wrap: wrap; max-width: 100%; border-radius: 14px; line-height: 1.4; }
+  .hero-title { overflow-wrap: anywhere; }
+  .hero-persona { gap: 6px; }
+  .hero-persona span { border-radius: 14px; overflow-wrap: anywhere; }
+  .hero-persona span { border-radius: 14px; }
+  .search-box input { min-width: 0; width: 100%; }
+  .search-box { width: 100%; }
+  .hero-meta { gap: 6px 12px; }
+  .persona-banner { flex-wrap: wrap; }
+  .briefing-card .ssr-plan-item { grid-template-columns: 1fr; }
+}
