@@ -1616,7 +1616,7 @@
       updateWeekBadge(data.week_info);
       const cname = data.category_name || (data.category && (state.lang === 'ko' ? data.category.name_ko : data.category.name_en)) || key;
       setMeta({
-        title: state.lang === 'ko' ? `${cname} AI 추천 순위·질문 — 카테고리 인사이트 | BrandLens (GenRank.com 데이터)` : `${cname} AI recommendation ranking & questions | BrandLens`,
+        title: state.lang === 'ko' ? `${cname} AI 추천 순위·질문 — 카테고리별 순위와 질문 | BrandLens (GenRank.com 데이터)` : `${cname} AI recommendation ranking & questions | BrandLens`,
         description: `${data.week_label || ''} GenRank.com 데이터 기준 ${cname} 카테고리 인기 브랜드, 질문 목록, AI 서비스별 점유 히트맵과 인용 도메인.`,
         canonical: `${siteOrigin()}/category/${encodeURIComponent(key)}`
       });

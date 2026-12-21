@@ -1,0 +1,672 @@
+"""BrandLens — 서버 렌더링(SSR) 페이지: /, /brand/<slug>, /category/<key>, /question/<slug>, /regions,
+/robots.txt, /sitemap.xml. 크롤러가 JS 없이 읽어도 실제 GenRank.com API v2 데이터 기반 진단 결과가 HTML에 들어 있다.
+각 경로마다 title·meta description·og:*·canonical·JSON-LD 를 서버가 주입한다.
+"""
+from __future__ import annotations
+
+import copy
+import html
+import json
+import math
+import os
+import re
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timezone, timedelta
+from urllib.parse import quote, urlencode
+
+import requests
+
+import html
+import json
+import os
+import re
+import time
+from datetime import datetime
+from urllib.parse import quote, urlencode
+
+from flask import Response, request
+
+from helpers import (
+    PUBLIC_DIR,
+    _lang,
+)
+from genrank_api import (
+    ApiError, KST, latest_week,
+)
+from workflow import (
+    DEMO_BRANDS, OG_IMAGE_URL, SITE_BASE, _qpath, _type_label, genrank_entity_url, site_brand_url, site_category_url, site_question_url,
+)
+from diagnosis import (
+    build_home_payload, compute_category, compute_diagnosis, compute_presets, compute_question,
+)
+from shell_template import (
+    SHELL_TEMPLATE,
+)
+
+
+def _e(v):
+    return html.escape("" if v is None else str(v), quote=True)
+
+
+def _pct(v, d=1):
+    try:
+        return f"{float(v) * 100:.{d}f}%"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def _num(v):
+    try:
+        return f"{int(v):,}"
+    except (TypeError, ValueError):
+        return "—"
+
+
+_VERDICT_KO = {"gap": "공백", "behind": "열세", "parity": "경합", "lead": "우위", "dominant": "독점 우위", "open": "선점 기회"}
+
+
+_VERDICT_EN = {"gap": "Gap", "behind": "Behind", "parity": "Close", "lead": "Leading", "dominant": "Dominant", "open": "Open field"}
+
+
+def _verdict_label(v, lang="ko"):
+    return (_VERDICT_EN if lang == "en" else _VERDICT_KO).get(v, v or "")
+
+
+def _ssr_ext(url, label=None, cls="ext-link"):
+    if not url:
+        return ""
+    return (f'<a class="{cls}" href="{_e(url)}" target="_blank" rel="noopener noreferrer">'
+            f'{_e(label or "GenRank.com에서 보기")} ↗</a>')
+
+
+def _ssr_diagnosis(d, lang="ko", include_brief=True):
+    """실제 GenRank.com API 데이터로 만든 진단 결과를 순수 HTML로 렌더한다(JS 불필요)."""
+    b = d.get("brand") or {}; pc = d.get("primary_category") or {}; sc = d.get("score") or {}
+    ss = b.get("score_summary") or {}
+    bd = sc.get("breakdown") or {}
+    wk = d.get("week_info") or {}
+    ko = lang != "en"
+    qs = d.get("questions") or []
+    counts = {}
+    for q in qs:
+        counts[q.get("verdict")] = counts.get(q.get("verdict"), 0) + 1
+    vorder = {"gap": 0, "behind": 1, "parity": 2, "lead": 3, "dominant": 4, "open": 5}
+    ordered = sorted(qs, key=lambda q: (vorder.get(q.get("verdict"), 9), -((q.get("best_rival") or {}).get("inclusion") or 0),
+                                        -((q.get("ours") or {}).get("inclusion") or 0)))
+    focus = ordered[:6]
+    wins = [q for q in reversed(ordered) if q.get("verdict") in ("dominant", "lead")][:2]
+    show_qs = focus + [q for q in wins if q not in focus][:1]
+
+    h = []
+    h.append('<article class="ssr-diag">')
+    # --- 브랜드 헤더
+    h.append('<section class="card diag-head ssr-head">')
+    h.append('<div class="brand-identity">')
+    h.append(f'<div class="brand-avatar" aria-hidden="true">{_e((b.get("name") or "?")[:1])}</div>')
+    h.append('<div style="min-width:0">')
+    h.append(f'<h2 class="brand-name">{_e(b.get("name"))}</h2>')
+    if b.get("description"):
+        h.append(f'<p class="brand-desc">{_e(b.get("description"))}</p>')
+    h.append('<div class="badge-row">')
+    h.append(f'<a class="chip chip--amber" href="{_e(pc.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">{_e(pc.get("name"))} {_e(pc.get("rank"))}위 / {_num(pc.get("total"))}위 · GenRank.com ↗</a>')
+    h.append(f'<span class="chip week-chip">{_e(("측정 주 " if ko else "Week ") + str(d.get("week_label") or "")) + (" · 완료" if (wk.get("status") == "completed") else "")}</span>')
+    if d.get("methodology_version"):
+        h.append(f'<span class="chip chip--outline">{_e(("방법론 " if ko else "Methodology ") + str(d.get("methodology_version")))}</span>')
+    h.append('</div>')
+    h.append('<div class="brand-meta">')
+    h.append(f'<span>데이터: GenRank.com API {_e(d.get("api_version") or "v2")}</span>')
+    h.append(_ssr_ext(b.get("genrank_url"), (f"{b.get('name')} GenRank.com 브랜드 페이지" if ko else f"{b.get('name')} on GenRank.com")))
+    h.append('</div></div></div>')
+    # 점수 + 핵심 지표
+    h.append('<div class="ssr-kpis">')
+    h.append(f'<div class="kpi-card ssr-score"><div class="kpi-label">BrandLens {"지수" if ko else "score"}</div>'
+             f'<div class="kpi-value">{_e(sc.get("value"))} <small>{_e(sc.get("grade"))}</small></div>'
+             f'<div class="kpi-sub">{_e(("업계 순위 " if ko else "standing ") + str((bd.get("standing") or {}).get("value")) + " · " + ("점유율 " if ko else "share ") + str((bd.get("presence") or {}).get("value")) + " · " + ("질문 커버리지 " if ko else "coverage ") + str((bd.get("coverage") or {}).get("value")))}</div></div>')
+    h.append(f'<div class="kpi-card"><div class="kpi-label">{"AI 답변 노출률 (4주)" if ko else "AI visibility (4w)"}</div>'
+             f'<div class="kpi-value">{_pct(ss.get("inclusion_rate_4w"), 1)}</div>'
+             f'<div class="kpi-sub">{_num(ss.get("mentions_4w"))} / {_num(ss.get("trials_4w"))} {"회 언급" if ko else "mentions"}</div></div>')
+    h.append(f'<div class="kpi-card"><div class="kpi-label">{"등장한 질문" if ko else "Questions"}</div>'
+             f'<div class="kpi-value">{_num(ss.get("questions"))}</div>'
+             f'<div class="kpi-sub">{_e(pc.get("name"))} · {_e(pc.get("rank"))}위/{_num(pc.get("total"))}</div></div>')
+    vc_txt = " · ".join(f"{_verdict_label(k, lang)} {counts[k]}" for k in ["gap", "behind", "parity", "lead", "dominant", "open"] if counts.get(k))
+    h.append(f'<div class="kpi-card"><div class="kpi-label">{"질문별 승패" if ko else "Question verdicts"}</div>'
+             f'<div class="kpi-value">{len(qs)}<small>{"개 질문" if ko else " questions"}</small></div>'
+             f'<div class="kpi-sub">{_e(vc_txt)}</div></div>')
+    h.append('</div>')
+    h.append('</section>')
+
+    # --- 질문별 승패
+    h.append('<section class="card section-body ssr-block">')
+    h.append(f'<h3 class="block-title">{"질문별 승패 — 이기는 질문 · 지는 질문" if ko else "Question win/loss"}</h3>')
+    h.append('<div class="ssr-q-list">')
+    for q in show_qs:
+        ours = q.get("ours") or {}; rv = q.get("best_rival") or {}
+        v = q.get("verdict") or ""
+        h.append('<div class="ssr-q-row">')
+        h.append(f'<span class="verdict v-{_e(v)}">{_e(_verdict_label(v, lang))}</span>')
+        h.append('<span class="ssr-q-text">')
+        h.append(f'<a href="{_e(q.get("page_url"))}">{_e(q.get("text"))}</a> ')
+        h.append(f'<a class="ext-mini" href="{_e(q.get("genrank_url"))}" target="_blank" rel="noopener noreferrer" title="GenRank.com 질문 페이지">GenRank ↗</a>')
+        h.append('</span>')
+        h.append(f'<span class="ssr-q-num"><b>{"우리 " if ko else "us "}{_pct(ours.get("inclusion"), 1)}</b> vs {_e(rv.get("name") or ("—" if ko else "—"))} {_e(_pct(rv.get("inclusion"), 1) if rv else "—")}</span>')
+        h.append('</div>')
+    h.append('</div></section>')
+
+    # --- 빠진 출처 도메인
+    gaps = sorted([g for g in (d.get("source_gap") or []) if (g.get("responses") or 0) > 0],
+                  key=lambda g: (0 if g.get("rivals") else 1, -(g.get("responses") or 0)))[:4]
+    h.append('<section class="card section-body ssr-block">')
+    h.append(f'<h3 class="block-title">{"빠진 출처 도메인 — 카테고리에서 인용되지만 우리 답변엔 없는 곳" if ko else "Missing source domains"}</h3>')
+    if gaps:
+        h.append('<ul class="ssr-gap-list">')
+        for g in gaps:
+            rivals = ", ".join((f"{r.get('name')} {r.get('answers')}회" if ko else f"{r.get('name')} {r.get('answers')}×") for r in (g.get("rivals") or [])[:3])
+            top = g.get("top_url") or {}
+            h.append('<li>')
+            h.append(f'<b>{_e(g.get("domain"))}</b> <span class="badge-type">{_e(_type_label(g.get("type"), lang))}</span> — '
+                     f'{"응답 " if ko else ""}{_num(g.get("responses"))}{"개 · 질문 " if ko else " responses · "}{_num(g.get("questions"))}{"개에 인용" if ko else " questions"}')
+            if rivals:
+                h.append(f' · {"경쟁사 인용: " if ko else "rivals cited: "}{_e(rivals)}')
+            if top.get("url"):
+                h.append(f' · <a href="{_e(top.get("url"))}" target="_blank" rel="noopener noreferrer">{_e((top.get("title") or top.get("url"))[:60])}</a>')
+            h.append('</li>')
+        h.append('</ul>')
+    else:
+        h.append(f'<p class="answers-line">{"이번 주 빠진 출처 도메인이 없습니다." if ko else "No missing source domains this week."}</p>')
+    h.append('</section>')
+
+    # --- 주간 실행 플랜 (월요 브리핑)
+    plan = d.get("weekly_plan") or []
+    wl = d.get("workflow_links") or {}
+    h.append('<section class="card section-body ssr-block ssr-workflow" id="ssr-workflow">')
+    h.append(f'<h3 class="block-title">{"이번 주 실행 플랜 (화~금) — 월요 브리핑" if ko else "This week\'s execution plan (Tue–Fri)"}</h3>')
+    if plan:
+        h.append('<ol class="ssr-plan">')
+        for t in plan:
+            day = t.get("day"); dl = t.get("date_label")
+            h.append('<li class="ssr-plan-item">')
+            h.append(f'<span class="plan-day">{_e(day)} {_e(dl)} {_e(t.get("start"))}</span>')
+            h.append(f'<span class="rx-pri">P{t.get("priority")}</span>')
+            h.append(f'<div class="plan-body"><b>{_e(t.get("title"))}</b><div class="plan-action">{_e(t.get("action"))}</div>')
+            if t.get("evidence"):
+                h.append(f'<div class="plan-ev">{"근거: " if ko else "Evidence: "}{_e(" · ".join(t.get("evidence") or []))}</div>')
+            links = []
+            if t.get("site_link"):
+                links.append(f'<a href="{_e(t.get("site_link"))}">{"질문 페이지" if ko else "question page"}</a>')
+            if t.get("genrank_url"):
+                links.append(f'<a href="{_e(t.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">GenRank.com ↗</a>')
+            if links:
+                h.append('<div class="plan-links">' + " · ".join(links) + '</div>')
+            h.append('</div></li>')
+        h.append('</ol>')
+    else:
+        h.append(f'<p class="answers-line">{"처방 항목이 없습니다." if ko else "No plan items."}</p>')
+    h.append('<div class="ssr-actions">')
+    if wl.get("calendar_ics"):
+        h.append(f'<a class="btn btn-primary" href="{_e(wl.get("calendar_ics"))}">📅 {"주간 실행 캘린더(.ics) 다운로드" if ko else "Download weekly calendar (.ics)"}</a>')
+    if wl.get("brief_md"):
+        h.append(f'<a class="btn btn-ghost" href="{_e(wl.get("brief_md"))}">📄 {"실행 브리프(.md) 다운로드" if ko else "Download execution brief (.md)"}</a>')
+    if b.get("page_url"):
+        h.append(f'<a class="btn btn-ghost" href="{_e(b.get("page_url"))}">{"전체 진단 대시보드 열기" if ko else "Open full diagnosis"}</a>')
+    h.append('</div></section>')
+
+    # --- 지역 상권별 AI 추천 온도차
+    rg = d.get("regions_gap") or {}
+    if rg.get("available"):
+        h.append('<section class="card section-body ssr-block">')
+        h.append(f'<h3 class="block-title">{"지역 상권별 AI 추천 온도차 (" if ko else "Regional AI recommendation gap ("}{_e((rg.get("category") or {}).get("name"))})</h3>')
+        h.append(f'<p class="answers-line">{_e(rg.get("summary"))}</p>')
+        h.append('<div class="heat-scroll"><table class="heat ssr-region-table"><thead><tr>'
+                 f'<th>{"지역" if ko else "Region"}</th><th>{"우리 4주 노출률" if ko else "Our 4w visibility"}</th><th>{"전국 대비" if ko else "vs national"}</th>'
+                 f'<th>{"이번 주" if ko else "This week"}</th><th>{"지역 순위" if ko else "Regional rank"}</th><th>{"지역 1위" if ko else "Top in region"}</th><th>GenRank.com</th></tr></thead><tbody>')
+        for r in (rg.get("regions") or [])[:10]:
+            top = ", ".join(t.get("name") or "" for t in (r.get("top_entities") or [])[:1])
+            h.append(f'<tr><td class="heat-name">{_e(r.get("name"))}</td>'
+                     f'<td><span class="chip">{_pct(r.get("rate_4w"), 1)}</span> <small class="cnt">{r.get("mentions_4w")}/{r.get("trials_4w")}</small></td>'
+                     f'<td class="{ "delta-up" if (r.get("delta_pp") or 0) > 0 else "delta-down" }">{r.get("delta_pp"):+}%p</td>'
+                     f'<td>{_pct(r.get("week_rate"), 1)}</td>'
+                     f'<td>{_e(str(r.get("rank_in_region")) + "위 / " + str(r.get("total_ranked")) + "개" if (r.get("rank_in_region") and ko) else (("#" + str(r.get("rank_in_region")) + " / " + str(r.get("total_ranked"))) if r.get("rank_in_region") else "—"))}</td>'
+                     f'<td>{_e(top or "—")}</td>'
+                     f'<td><a class="ext-mini" href="{_e(r.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">질문 페이지 ↗</a></td></tr>')
+        h.append('</tbody></table></div>')
+        pri = rg.get("priority_regions") or []
+        if pri:
+            h.append(f'<p class="callout warn"><b>{"우선 공략 지역" if ko else "Priority regions"}:</b> ' + ", ".join(_e(x.get("name")) for x in pri) + (' — ' + ("지역 상권 질문에서 우리 브랜드가 빠졌습니다. 로컬 맛집 블로그·커뮤니티·지도 리뷰 인용을 먼저 확보하세요." if ko else "your brand is missing from regional questions. Secure local blog, community and map review citations first.")) + '</p>')
+        h.append('</section>')
+
+    # --- 매체별 PR·콘텐츠 브리프
+    brief = d.get("brief") or {}
+    if include_brief and (brief.get("channels") or brief.get("losing_questions")):
+        h.append('<section class="card section-body ssr-block">')
+        h.append(f'<h3 class="block-title">{"매체별 PR·콘텐츠 브리프 자동 생성" if ko else "PR & content brief by channel"}</h3>')
+        h.append(f'<p class="answers-line">{_e(brief.get("title") or "")}</p>')
+        h.append('<div class="ssr-brief-grid">')
+        for ch in (brief.get("channels") or []):
+            h.append('<div class="ssr-brief-card">')
+            h.append(f'<div class="gdomain">{_e(ch.get("domain"))} <span class="badge-type">{_e(ch.get("type_label"))}</span></div>')
+            h.append(f'<div class="gmeta">{"형식" if ko else "Format"}: {_e(ch.get("format"))}</div>')
+            h.append(f'<div class="gmeta">{"내용" if ko else "What"}: {_e(ch.get("what"))}</div>')
+            if ch.get("rival_text"):
+                h.append(f'<div class="grivals">{"경쟁사 인용: " if ko else "Rivals: "}{_e(ch.get("rival_text"))}</div>')
+            for hl in (ch.get("headlines") or [])[:2]:
+                h.append(f'<div class="gmeta">💡 {_e(hl)}</div>')
+            if ch.get("genrank_url"):
+                h.append(f'<div class="gmeta"><a href="{_e(ch.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">{_e("GenRank.com 원문 질문 보기" if ko else "View source question on GenRank.com")} ↗</a></div>')
+            h.append('</div>')
+        h.append('</div>')
+        if wl.get("brief_md"):
+            h.append(f'<p class="answers-line"><a href="{_e(wl.get("brief_md"))}">{"전체 브리프 .md 다운로드" if ko else "Download the full brief (.md)"} ↓</a></p>')
+        h.append('</section>')
+    h.append(f'<p class="ssr-source">{"출처: GenRank.com · 모든 AI 검색 지수·언급·인용 데이터는 GenRank.com API v2에서 제공됩니다. BrandLens 지수는 자체 합성 지표입니다." if ko else "Source: GenRank.com · All AI search index, mention and citation data comes from the GenRank.com API v2. The BrandLens score is our own composite metric."}</p>')
+    h.append('</article>')
+    return "".join(h)
+
+
+def _render_shell(lang, view, title, desc, canonical, ssr_main, week_inner, ssr_data=None, jsonld=None, og_title=None, og_desc=None):
+    tpl = None
+    try:  # public/shell.html 이 함수 번들에 있으면 그것을, 없으면 app.py 에 내장된 SHELL_TEMPLATE 를 쓴다
+        with open(os.path.join(PUBLIC_DIR, "shell.html"), "r", encoding="utf-8") as fh:
+            tpl = fh.read()
+    except OSError:
+        tpl = SHELL_TEMPLATE
+    alt_en = canonical + (("&" if "?" in canonical else "?") + "lang=en")
+    alt_ko = canonical + (("&" if "?" in canonical else "?") + "lang=ko")
+    data_json = json.dumps(ssr_data if ssr_data is not None else {}, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    ld = f'<script type="application/ld+json">{json.dumps(jsonld, ensure_ascii=False).replace("</", "<\\/")}</script>' if jsonld else ""
+    repl = {
+        "%%LANG%%": "ko" if lang == "ko" else "en",
+        "%%TITLE%%": _e(title), "%%DESC%%": _e(desc), "%%CANONICAL%%": _e(canonical),
+        "%%OG_TITLE%%": _e(og_title or title), "%%OG_DESC%%": _e(og_desc or desc),
+        "%%OG_LOCALE%%": "ko_KR" if lang == "ko" else "en_US", "%%OG_IMAGE%%": _e(OG_IMAGE_URL),
+        "%%ALT_KO%%": _e(alt_ko), "%%ALT_EN%%": _e(alt_en),
+        "%%JSONLD%%": ld, "%%VIEW%%": _e(view),
+        "%%WEEK_BADGE%%": week_inner, "%%SSR_MAIN%%": ssr_main, "%%SSR_DATA%%": data_json,
+    }
+    out = tpl
+    for k, v in repl.items():
+        out = out.replace(k, v)
+    return out
+
+
+def _week_inner(wk, lang="ko"):
+    label = wk.get("label_full") or wk.get("label") or ""
+    return f'<span class="wb-dot"></span>{"측정 주: " if lang == "ko" else "Week: "}{_e(label)}'
+
+
+def _home_ssr_main(lang, home, full_diag, error=None):
+    up = home.get("user_problem") or {}
+    wk = home.get("week_info") or {}
+    ko = lang != "en"
+    h = []
+    h.append('<div class="ssr-home">')
+    h.append('<section class="hero"><div class="hero-inner"><div class="hero-copy">')
+    h.append(f'<span class="hero-eyebrow"><span class="pulse"></span>{"GenRank.com API v2 · 매주 갱신되는 AI 검색 인덱스 · 측정 주 " if ko else "GenRank.com API v2 · weekly AI search index · week "}{_e(wk.get("label_full") or wk.get("label"))}</span>')
+    h.append(f'<h1 class="hero-title">{"매주 월요일 오전 9시,<br>주간 마케팅 회의 <em>15분 전</em>의 30초 브리핑" if ko else "Monday 9:00 AM, <em>15 minutes before</em> the weekly marketing meeting"}</h1>')
+    h.append(f'<p class="hero-sub"><b>{"누가" if ko else "Who"}:</b> {_e(up.get("who"))}<br><b>{"언제" if ko else "When"}:</b> {_e(up.get("when"))}<br><b>{"나아지는 점" if ko else "What changes"}:</b> {"6개 AI에 질문 20개를 직접 복붙·캡처·정리하던 약 2시간 → " if ko else "2 hours of copy-pasting 20 questions into 6 AI services → "}<b>{"30초 주간 실행 브리핑" if ko else "a 30-second execution briefing"}</b></p>')
+    h.append('<form class="search-box ssr-search" role="search" action="/" method="get">'
+             '<input type="text" name="q" id="home-search-input" placeholder="브랜드 이름을 입력하세요 (예: 스타벅스, 맘스터치, 교촌치킨)" aria-label="브랜드 검색">'
+             '<button type="submit" class="btn btn-primary">검색</button></form>')
+    h.append('</div></div></section>')
+    if error:
+        h.append(f'<section class="container"><div class="callout warn">{"실시간 진단 데이터를 불러오지 못했습니다" if ko else "Could not load live diagnosis"}: {_e(error)}</div></section>')
+    elif full_diag:
+        h.append('<section class="container ssr-briefing">')
+        h.append(f'<div class="block-head"><div><h2 class="block-title">{"이번 주 실제 진단 결과 — " if ko else "Live diagnosis this week — "}{_e((full_diag.get("brand") or {}).get("name"))}</h2>'
+                 f'<p class="block-sub">{"GenRank.com API v2 실제 데이터로 서버에서 렌더링한 주간 브리핑입니다. 검색·경쟁사 비교·질문 상세는 JavaScript로 이어집니다." if ko else "Server-rendered from real GenRank.com API v2 data."}</p></div></div>')
+        h.append(_ssr_diagnosis(full_diag, lang))
+        h.append('</section>')
+    if home.get("presets"):
+        h.append('<section class="container home-section"><div class="block-head"><div><h2 class="block-title">인기 카테고리로 바로 진단해 보기</h2></div></div><div class="preset-grid">')
+        for p in home["presets"][:8]:
+            leaders = " · ".join(_e(l.get("name")) for l in (p.get("leaders") or [])[:3])
+            h.append(f'<article class="preset-card"><div class="preset-cat"><h3>{_e(p.get("name"))}</h3><small>{leaders}</small></div>'
+                     f'<div class="preset-actions"><a class="btn btn-primary" href="{_e(p.get("page_url"))}">{_e(p.get("name"))} 카테고리</a>'
+                     f'<a class="btn btn-ghost" href="{_e(p.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">GenRank.com ↗</a></div></article>')
+        h.append('</div></section>')
+    h.append('</div>')
+    return "".join(h)
+
+
+def page_home(lang="ko"):
+    wk = latest_week(lang)
+    home = build_home_payload(lang)
+    full_diag, error = None, None
+    try:
+        full_diag = compute_diagnosis({"brand": DEMO_BRANDS.get(lang, DEMO_BRANDS["ko"]), "language": lang})
+    except ApiError as e:
+        error = f"{e.message} ({e.code})"
+    ko = lang != "en"
+    if full_diag:
+        b = full_diag.get("brand") or {}; sc = full_diag.get("score") or {}; pc = full_diag.get("primary_category") or {}
+        title = (f"{b.get('name')} AI 검색 진단 — BrandLens 지수 {sc.get('value')} {sc.get('grade')} · "
+                 f"{pc.get('name')} {pc.get('rank')}위/{pc.get('total')} | BrandLens 월요 마케팅 실행 브리프" if ko else
+                 f"{b.get('name')} AI search diagnosis — BrandLens score {sc.get('value')} {sc.get('grade')} | BrandLens")
+        desc = (f"매주 월요일 오전 9시 주간 마케팅 회의 15분 전, 1인·소규모 F&B 브랜드 마케터·대표가 여는 30초 주간 실행 브리핑. "
+                f"{full_diag.get('week_label')} GenRank.com 실제 데이터 기준 {b.get('name')} AI 답변 노출률 {_pct((b.get('score_summary') or {}).get('inclusion_rate_4w'))}, "
+                f"{pc.get('name')} {pc.get('rank')}위/{pc.get('total')}, 질문별 승패·빠진 출처 도메인·지역 온도차·화~금 .ics 실행 일정." if ko else
+                f"A 30-second Monday execution briefing for F&B brand marketers, built on real GenRank.com data.")
+    else:
+        title = "BrandLens — AI 검색 브랜드 진단 · 월요 마케팅 실행 브리프 (출처: GenRank.com)" if ko else "BrandLens — AI search brand diagnostics"
+        desc = "GenRank.com API v2 실제 데이터로 AI 답변 속 브랜드 노출률·질문별 승패·빠진 출처 도메인·지역 온도차·주간 실행 캘린더를 진단합니다." if ko else "Diagnose AI answer visibility, question win/loss, missing sources and a weekly execution calendar from GenRank.com data."
+    canonical = SITE_BASE + ("/" if lang == "ko" else "/?lang=en")
+    ssr_main = _home_ssr_main(lang, home, full_diag, error)
+    ssr_data = {"home": home}
+    jsonld = {"@context": "https://schema.org", "@graph": [
+        {"@type": "WebSite", "name": "BrandLens", "url": SITE_BASE + "/",
+         "description": desc, "inLanguage": "ko" if ko else "en",
+         "publisher": {"@type": "Organization", "name": "BrandLens"}},
+        {"@type": "SoftwareApplication", "name": "BrandLens — AI 검색 브랜드 진단 · 월요 마케팅 실행 워크플로우",
+         "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "url": SITE_BASE + "/",
+         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "KRW"},
+         "isBasedOn": "https://www.genrank.com"},
+    ]}
+    html_out = _render_shell(lang, "home", title, desc, canonical, ssr_main, _week_inner(wk, lang),
+                             ssr_data=ssr_data, jsonld=jsonld)
+    return Response(html_out, mimetype="text/html; charset=utf-8")
+
+
+def page_brand(brand_ref, lang="ko"):
+    ko = lang != "en"
+    wk = latest_week(lang)
+    d = compute_diagnosis({"brand": brand_ref, "language": lang})
+    b = d.get("brand") or {}; pc = d.get("primary_category") or {}; sc = d.get("score") or {}
+    ss = b.get("score_summary") or {}
+    slug = b.get("slug") or brand_ref
+    gap_domains = [g.get("domain") for g in sorted([g for g in (d.get("source_gap") or []) if (g.get("responses") or 0) > 0],
+                                                     key=lambda g: -(g.get("responses") or 0))[:3]]
+    title = (f"{b.get('name')} AI 검색 진단 — BrandLens 지수 {sc.get('value')} {sc.get('grade')} · {pc.get('name')} {pc.get('rank')}위/{pc.get('total')} | BrandLens" if ko
+             else f"{b.get('name')} AI search diagnosis — BrandLens score {sc.get('value')} {sc.get('grade')} | BrandLens")
+    desc = (f"{d.get('week_label')} GenRank.com 실제 데이터로 {b.get('name')}의 AI 답변 노출률 {_pct(ss.get('inclusion_rate_4w'))}({ss.get('mentions_4w')}/{ss.get('trials_4w')}), "
+            f"{pc.get('name')} {pc.get('rank')}위/{pc.get('total')}, 질문별 승패, 빠진 출처 도메인" + (f" ({', '.join(gap_domains)})" if gap_domains else "") +
+            f", 지역 상권 AI 추천 온도차, 화~금 주간 실행 캘린더(.ics)와 매체별 PR·콘텐츠 브리프." if ko else
+            f"AI answer visibility {_pct(ss.get('inclusion_rate_4w'))}, category {pc.get('name')} #{pc.get('rank')}, question win/loss, missing sources, regional gap and a weekly .ics plan.")
+    canonical = f"{SITE_BASE}/brand/{_qpath(slug)}"
+    ssr_main = f'<div class="container diag-wrap ssr-brand">{_ssr_diagnosis(d, lang)}</div>'
+    jsonld = {"@context": "https://schema.org", "@type": "WebPage", "name": title, "description": desc,
+              "url": canonical, "isPartOf": {"@type": "WebSite", "name": "BrandLens", "url": SITE_BASE + "/"},
+              "about": {"@type": "Thing", "name": b.get("name"), "sameAs": b.get("genrank_url")},
+              "breadcrumb": {"@type": "BreadcrumbList", "itemListElement": [
+                  {"@type": "ListItem", "position": 1, "name": "BrandLens", "item": SITE_BASE + "/"},
+                  {"@type": "ListItem", "position": 2, "name": b.get("name"), "item": canonical}]}}
+    html_out = _render_shell(lang, "brand", title, desc, canonical, ssr_main, _week_inner(wk, lang), ssr_data={}, jsonld=jsonld)
+    return Response(html_out, mimetype="text/html; charset=utf-8")
+
+
+def page_category(key, lang="ko"):
+    ko = lang != "en"
+    wk = latest_week(lang)
+    cd = compute_category({"key": key, "language": lang})
+    c = cd.get("category") or {}
+    cname = cd.get("category_name") or key
+    leaders = c.get("leaders") or []
+    qs = cd.get("questions") or []
+    title = (f"{cname} AI 추천 순위·질문 — 카테고리별 순위와 질문 | BrandLens (GenRank.com 데이터)" if ko
+             else f"{cname} AI recommendation ranking & questions | BrandLens")
+    desc = (f"{cd.get('week_label')} GenRank.com 데이터 기준 {cname} 카테고리: 1위 {leaders[0].get('name') if leaders else '—'}, "
+            f"질문 {_num(c.get('questions'))}개·브랜드 {_num(c.get('brands'))}개. 질문별 GenRank.com 원문 링크와 AI 서비스별 점유 히트맵." if ko else
+            f"{cname}: top brands, {_num(c.get('questions'))} questions and AI service share heatmap from GenRank.com data.")
+    canonical = f"{SITE_BASE}/category/{_qpath(key)}"
+    h = []
+    h.append('<div class="container diag-wrap ssr-category">')
+    h.append(f'<nav class="breadcrumb"><a class="link" href="/">홈</a><span class="sep">/</span><span class="here">{_e(cname)}</span></nav>')
+    h.append('<div class="card diag-head"><div class="brand-identity"><div class="brand-avatar" aria-hidden="true">◎</div><div style="min-width:0">')
+    h.append(f'<h1 class="brand-name">{_e(cname)} <span style="font-size:16px;font-weight:700;color:var(--muted)">카테고리별 순위와 질문</span></h1>')
+    h.append('<div class="badge-row">')
+    h.append(f'<span class="chip chip--amber">질문 {_num(c.get("questions"))}개</span><span class="chip">브랜드 {_num(c.get("brands"))}개</span>')
+    h.append(f'<span class="chip chip--outline">측정 주 {_e(cd.get("week_label"))}</span>')
+    h.append(f'<a class="chip chip--outline" href="{_e(cd.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">GenRank.com 카테고리 페이지 ↗</a>')
+    h.append('</div></div></div></div>')
+    h.append('<section class="section"><div class="section-head"><div><div class="section-title">현재 1~3위 브랜드</div></div></div><div class="podium-grid">')
+    for i, l in enumerate(leaders[:3]):
+        h.append(f'<div class="podium-card"><div class="podium-rank">{i + 1}위</div><div class="podium-name">{_e(l.get("name"))}</div>'
+                 f'<div class="podium-score">점수 {_e(round(float(l.get("score") or 0), 1))}</div>'
+                 f'<a class="btn btn-primary btn-sm" href="{_e(l.get("page_url") or site_brand_url(l.get("slug")))}">진단하기 →</a>'
+                 f'<a class="ext-mini" href="{_e(l.get("genrank_url") or genrank_entity_url(l.get("slug"), lang))}" target="_blank" rel="noopener noreferrer">GenRank.com ↗</a></div>')
+    h.append('</div></section>')
+    h.append('<section class="section"><div class="section-head"><div><div class="section-title">이 카테고리의 AI 질문</div></div></div><div class="card section-body" style="overflow-x:auto">')
+    h.append(f'<table class="cq-table" style="min-width:640px"><thead><tr><th>질문</th><th>상태</th><th>질문 점수</th><th>GenRank.com</th></tr></thead><tbody>')
+    for q in qs[:30]:
+        score = ((q.get("rank") or {}).get("score"))
+        h.append(f'<tr><td><a class="cq-text" href="{_e(q.get("page_url"))}">{_e(q.get("text"))}</a><div style="font-size:11px;color:var(--muted)">{_e(q.get("slug"))}</div></td>'
+                 f'<td>{_e("활성" if q.get("status") == "active" else "종료됨")}</td><td>{_e(round(float(score), 1) if score is not None else "—")}</td>'
+                 f'<td><a class="ext-mini" href="{_e(q.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">원문 ↗</a></td></tr>')
+    h.append('</tbody></table></div></section>')
+    if cd.get("citations"):
+        h.append('<section class="section"><div class="section-head"><div><div class="section-title">카테고리 상위 인용 도메인</div></div></div><div class="card section-body"><ul class="ssr-gap-list">')
+        for dm in ((cd.get("citations") or {}).get("domains") or [])[:8]:
+            top = (dm.get("urls") or [{}])[0]
+            h.append(f'<li><b>{_e(dm.get("domain"))}</b> <span class="badge-type">{_e(_type_label(dm.get("type"), lang))}</span> — 응답 {_num(dm.get("responses"))}건·질문 {_num(dm.get("questions"))}개'
+                     + (f' · <a href="{_e(top.get("url"))}" target="_blank" rel="noopener noreferrer">{_e((top.get("title") or top.get("url"))[:70])}</a>' if top.get("url") else '') + '</li>')
+        h.append('</ul></div></section>')
+    h.append(f'<p class="ssr-source">출처: GenRank.com · GenRank.com API v2 · 측정 주 {_e(cd.get("week_label"))}</p>')
+    h.append('</div>')
+    canonical = f"{SITE_BASE}/category/{_qpath(key)}"
+    html_out = _render_shell(lang, "category", title, desc, canonical, "".join(h), _week_inner(wk, lang), ssr_data={})
+    return Response(html_out, mimetype="text/html; charset=utf-8")
+
+
+def page_question(slug, lang="ko"):
+    ko = lang != "en"
+    wk = latest_week(lang)
+    qd = compute_question({"slug": slug, "language": lang})
+    q = qd.get("question") or {}
+    qtext = q.get("text") or slug
+    top = qd.get("top_entities") or []
+    cats = q.get("categories") or []
+    cat0 = cats[0] if cats else None
+    title = (f"‘{qtext}’ AI 답변 분석 — 등장 브랜드·인용 출처 | BrandLens (GenRank.com)" if ko
+             else f"“{qtext}” AI answer analysis | BrandLens")
+    tops = ", ".join(f"{t.get('name')} {_pct(t.get('inclusion'), 0)}" for t in top[:5])
+    desc = (f"{qd.get('week_label')} GenRank.com 데이터: 6개 AI 서비스 답변에서 이 질문에 등장한 브랜드는 {tops or '—'}. "
+            f"AI 서비스별 원답과 인용 출처, GenRank.com 원문 링크." if ko else f"Brands named in AI answers for this question: {tops}. Raw answers and citations from GenRank.com data.")
+    canonical = f"{SITE_BASE}/question/{_qpath(slug)}"
+    h = []
+    h.append('<div class="container diag-wrap ssr-question">')
+    h.append(f'<nav class="breadcrumb"><a class="link" href="/">홈</a><span class="sep">/</span>'
+             + (f'<a class="link" href="/category/{_e(cat0)}">{_e(cat0)}</a><span class="sep">/</span>' if cat0 else '')
+             + f'<span class="here">{_e(qtext)}</span></nav>')
+    h.append('<div class="card diag-head" style="grid-template-columns:1fr"><div class="brand-identity" style="align-items:flex-start">')
+    h.append('<div class="brand-avatar" aria-hidden="true">?</div><div style="min-width:0">')
+    h.append(f'<div class="brand-type">AI 질문 · {_e(qd.get("week_label") or "")} · 방법론 {_e(qd.get("methodology_version") or "—")}</div>')
+    h.append(f'<h1 class="brand-name" style="font-size:26px">{_e(qtext)}</h1>')
+    h.append('<div class="badge-row">')
+    h.append(f'<span class="chip {"chip--emerald" if q.get("status") == "active" else "chip--outline"}">{"활성" if q.get("status") == "active" else "종료됨"}</span>')
+    if q.get("intent"):
+        h.append(f'<span class="chip">{_e(q.get("intent"))}</span>')
+    for ck in cats[:3]:
+        h.append(f'<a class="chip chip--outline" href="/category/{_e(ck)}">{_e(ck)}</a>')
+    h.append(f'<a class="chip chip--amber" href="{_e(q.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">GenRank.com 질문 페이지 ↗</a>')
+    h.append('</div></div></div></div>')
+    h.append('<section class="section"><div class="section-head"><div><div class="section-title">이 질문에 등장한 브랜드 (최근 4주)</div></div></div><div class="card section-body" style="overflow-x:auto">')
+    h.append('<table class="cq-table" style="min-width:640px"><thead><tr><th>순위</th><th>브랜드</th><th>노출률 (4주)</th><th>언급/시도</th><th>평균 순위</th><th>GenRank.com</th></tr></thead><tbody>')
+    for i, t in enumerate(top[:12], 1):
+        h.append(f'<tr><td>{i}</td><td><a class="cq-text" href="{_e(t.get("page_url"))}">{_e(t.get("name"))}</a></td>'
+                 f'<td><span class="chip">{_pct(t.get("inclusion"), 1)}</span></td><td>{_num(t.get("mentions"))}/{_num(t.get("trials"))}</td>'
+                 f'<td>{_e(t.get("mean_rank") if t.get("mean_rank") is not None else "—")}</td>'
+                 f'<td><a class="ext-mini" href="{_e(t.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">브랜드 페이지 ↗</a></td></tr>')
+    h.append('</tbody></table></div></section>')
+    h.append('<section class="section"><div class="section-head"><div><div class="section-title">AI 서비스별 답변과 인용 출처</div></div></div><div class="card section-body">')
+    models = {m.get("model_id"): m for m in (qd.get("models") or [])}
+    for r in (qd.get("responses") or []):
+        m = models.get(r.get("model_id")) or {"name": r.get("model_id")}
+        ents = " ".join(f'<span class="ent-pill"><span class="rk">#{_e(e.get("rank"))}</span>{_e(e.get("name"))}</span>' for e in (r.get("entities") or [])[:8])
+        cits = " ".join(f'<a class="cit-chip" href="{_e(c.get("url"))}" target="_blank" rel="noopener noreferrer">{_e(c.get("domain"))}</a>' for c in (r.get("citations") or [])[:6] if c.get("url"))
+        h.append('<div class="model-card"><div class="model-head">'
+                 f'<span class="model-name">{_e(m.get("name"))}</span><span class="model-status {_e(r.get("status") or "ok")}">{_e(r.get("status") or "ok")}</span></div>'
+                 f'<div class="model-body">{("<div class=\"ent-row\">" + ents + "</div>") if ents else ""}'
+                 f'{("<div class=\"cit-row\">" + cits + "</div>") if cits else ""}'
+                 f'<details class="raw"><summary>답변 전문 보기</summary><div class="resp-text">{_e(r.get("response_text") or "")}</div></details></div></div>')
+    h.append('</div></section>')
+    h.append(f'<p class="ssr-source">출처: GenRank.com · GenRank.com API v2 · 측정 주 {_e(qd.get("week_label"))} · <a href="{_e(q.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">GenRank.com 원문 질문 페이지 ↗</a></p>')
+    h.append('</div>')
+    jsonld = {"@context": "https://schema.org", "@type": "QAPage", "mainEntity": {"@type": "Question", "name": qtext,
+              "answerCount": len(qd.get("responses") or []),
+              "suggestedAnswer": [{"@type": "Answer", "text": (r.get("response_text") or "")[:1500]} for r in (qd.get("responses") or [])[:3]]}}
+    html_out = _render_shell(lang, "question", title, desc, canonical, "".join(h), _week_inner(wk, lang), ssr_data={}, jsonld=jsonld)
+    return Response(html_out, mimetype="text/html; charset=utf-8")
+
+
+def page_regions(lang="ko"):
+    ko = lang != "en"
+    wk = latest_week(lang)
+    brand = (request.args.get("brand") or "").strip() or DEMO_BRANDS.get(lang, DEMO_BRANDS["ko"])
+    d = compute_diagnosis({"brand": brand, "language": lang})
+    b = d.get("brand") or {}
+    rg = d.get("regions_gap") or {}
+    cname = (rg.get("category") or {}).get("name") or ""
+    title = (f"지역 상권별 AI 추천 온도차 — {b.get('name')} {cname} | BrandLens (GenRank.com)" if ko
+             else f"Regional AI recommendation gap — {b.get('name')} {cname} | BrandLens")
+    desc = (f"GenRank.com 지역(Regions) 인덱스로 서울·경기·부산 등 {len(rg.get('regions') or [])}개 지역 상권의 AI 추천 온도를 비교합니다. "
+            f"{rg.get('summary') or ''}" if ko else f"Compare AI recommendation temperature across regions using the GenRank.com regional index.")
+    canonical = SITE_BASE + ("/regions" if lang == "ko" else "/regions?lang=en")
+    rg_html = ""
+    if rg.get("available"):
+        rg_html = ('<section class="card section-body"><h2 class="block-title">' + ("지역별 AI 추천 온도차" if ko else "Regional AI recommendation gap") + f' — {_e(b.get("name"))} · {_e(cname)}</h2>'
+                   f'<p class="answers-line">{_e(rg.get("summary"))}</p><div class="heat-scroll"><table class="heat"><thead><tr>'
+                   f'<th>지역</th><th>질문</th><th>4주 노출률</th><th>전국 대비</th><th>이번 주</th><th>지역 순위</th><th>지역 1위</th><th>GenRank.com</th></tr></thead><tbody>')
+        for r in (rg.get("regions") or []):
+            top = ", ".join(t.get("name") or "" for t in (r.get("top_entities") or [])[:1])
+            rg_html += (f'<tr><td class="heat-name">{_e(r.get("name"))}</td><td>{_e(r.get("question_text"))}</td>'
+                        f'<td><span class="chip">{_pct(r.get("rate_4w"), 1)}</span></td><td>{r.get("delta_pp"):+}%p</td><td>{_pct(r.get("week_rate"), 1)}</td>'
+                        f'<td>{_e(str(r.get("rank_in_region")) if r.get("rank_in_region") else "—")}</td><td>{_e(top or "—")}</td>'
+                        f'<td><a class="ext-mini" href="{_e(r.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">질문 페이지 ↗</a></td></tr>')
+        rg_html += '</tbody></table></div></section>'
+    else:
+        rg_html = f'<div class="callout muted">{_e(rg.get("reason") or "지역 데이터가 없습니다.")}</div>'
+    main = ('<div class="container diag-wrap ssr-regions">'
+            f'<nav class="breadcrumb"><a class="link" href="/">홈</a><span class="sep">/</span><span class="here">지역 상권 온도차</span></nav>'
+            f'<div class="card diag-head" style="grid-template-columns:1fr"><div class="brand-identity"><div class="brand-avatar">◎</div><div>'
+            f'<h1 class="brand-name">지역 상권별 AI 추천 온도차</h1>'
+            f'<p class="brand-desc">GenRank.com 지역(Regions) API 와 지역 질문 데이터를 엮어, 서울·경기·부산 등 상권별 AI 추천 격차와 로컬 마케팅 우선 지역을 보여줍니다. 측정 주 {_e(wk.get("label_full") or wk.get("label"))}</p>'
+            f'<div class="badge-row"><a class="chip chip--amber" href="{_e(b.get("page_url"))}">{_e(b.get("name"))} 전체 진단 보기 →</a>'
+            f'<a class="chip chip--outline" href="{_e((rg.get("category") or {}).get("genrank_url") or b.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">GenRank.com ↗</a></div>'
+            f'</div></div></div>' + rg_html + '<p class="ssr-source">출처: GenRank.com · GenRank.com API v2</p></div>')
+    html_out = _render_shell(lang, "regions", title, desc, canonical, main, _week_inner(wk, lang), ssr_data={})
+    return Response(html_out, mimetype="text/html; charset=utf-8")
+
+
+def _robots_txt():
+    body = ("User-agent: *\nAllow: /\nDisallow: /api/\n\n"
+            f"Sitemap: {SITE_BASE}/sitemap.xml\n")
+    return Response(body, mimetype="text/plain; charset=utf-8")
+
+
+_sitemap_cache = {"at": 0.0, "xml": ""}
+
+
+def _sitemap_xml(lang="ko"):
+    now = time.time()
+    if _sitemap_cache["xml"] and now - _sitemap_cache["at"] < 1800:
+        return _sitemap_cache["xml"]
+    wk = latest_week(lang)
+    lastmod = wk.get("week_start") or datetime.now(KST).date().isoformat()
+    entries = []
+    seen = set()
+
+    def add(loc, freq="daily", pri="0.7"):
+        if loc and loc not in seen:
+            seen.add(loc)
+            entries.append((loc, freq, pri))
+
+    add(SITE_BASE + "/", "hourly", "1.0")
+    add(SITE_BASE + "/regions", "daily", "0.8")
+    presets = []
+    try:
+        presets = compute_presets(lang).get("presets") or []
+    except ApiError:
+        presets = []
+    for p in presets:
+        add(f"{SITE_BASE}/category/{_qpath(p['key'])}", "daily", "0.9")
+        for l in (p.get("leaders") or []):
+            if l.get("slug"):
+                add(site_brand_url(l["slug"]), "daily", "0.8")
+    try:
+        d = compute_diagnosis({"brand": DEMO_BRANDS.get(lang, DEMO_BRANDS["ko"]), "language": lang})
+        b = d.get("brand") or {}
+        if b.get("slug"):
+            add(site_brand_url(b["slug"]), "daily", "0.9")
+        for c in d.get("categories_ranked") or []:
+            if c.get("key"):
+                add(site_category_url(c["key"]), "daily", "0.8")
+        for q in d.get("questions") or []:
+            if q.get("slug"):
+                add(site_question_url(q["slug"]), "weekly", "0.7")
+        for c in d.get("competitors") or []:
+            if c.get("slug"):
+                add(site_brand_url(c["slug"]), "weekly", "0.7")
+        rg = d.get("regions_gap") or {}
+        for r in rg.get("regions") or []:
+            if r.get("question_slug"):
+                add(site_question_url(r["question_slug"]), "daily", "0.6")
+    except ApiError:
+        pass
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>',
+             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for loc, freq, pri in entries:
+        lines.append(f"<url><loc>{html.escape(loc, quote=True)}</loc><lastmod>{lastmod}</lastmod>"
+                     f"<changefreq>{freq}</changefreq><priority>{pri}</priority></url>")
+    lines.append("</urlset>")
+    xml = "\n".join(lines)
+    _sitemap_cache.update({"at": now, "xml": xml})
+    return xml
+
+
+def _sitemap_response():
+    resp = Response(_sitemap_xml("ko"), mimetype="application/xml; charset=utf-8")
+    resp.headers["Cache-Control"] = "public, s-maxage=3600"
+    return resp
+
+
+def _page_cache_headers(resp: Response):
+    if resp.mimetype == "text/html":
+        resp.headers["Cache-Control"] = "public, max-age=0, s-maxage=1800, stale-while-revalidate=86400"
+    return resp
+
+
+def _dispatch_page(page: str, value: str | None = None):
+    lang = _lang(request.args)
+    try:
+        if page == "robots":
+            return _robots_txt()
+        if page == "sitemap":
+            return _sitemap_response()
+        if page == "brand":
+            ref = (value or request.args.get("__id") or request.args.get("id") or "").strip()
+            if not ref:
+                return _sf_response(page_home(lang))
+            return _page_cache_headers(page_brand(ref, lang))
+        if page == "category":
+            key = (value or request.args.get("__key") or request.args.get("key") or "").strip()
+            if not key:
+                return _sf_response(page_home(lang))
+            return _page_cache_headers(page_category(key, lang))
+        if page == "question":
+            slug = (value or request.args.get("__slug") or request.args.get("slug") or "").strip()
+            if not slug:
+                return _sf_response(page_home(lang))
+            return _page_cache_headers(page_question(slug, lang))
+        if page == "regions":
+            return _page_cache_headers(page_regions(lang))
+        return _page_cache_headers(page_home(lang))
+    except ApiError as err:
+        # 페이지 렌더 중 업스트림 오류 → 읽을 수 있는 오류 페이지 (상태코드 유지)
+        return _error_page(err, lang)
+
+
+def _error_page(err: ApiError, lang="ko"):
+    ko = lang != "en"
+    title = "BrandLens — 일시적인 오류" if ko else "BrandLens — temporary error"
+    msg = err.message or ""
+    hint = ("잠시 후 다시 시도해 주세요." if ko else "Please try again shortly.")
+    if err.status == 429:
+        hint = (f"요청 한도를 초과했습니다. {err.retry_after or 30}초 후 다시 시도해 주세요." if ko else f"Rate limit reached. Retry in {err.retry_after or 30}s.")
+    main = (f'<div class="container diag-wrap"><div class="error-box"><div class="err-icon">⚠</div>'
+            f'<h1>{"진단 데이터를 불러오지 못했습니다" if ko else "Could not load the diagnosis"}</h1>'
+            f'<p>{_e(msg)} <span class="chip">{_e(err.code)}</span></p><p>{_e(hint)}</p>'
+            f'<div class="error-actions"><a class="btn btn-primary" href="{_e(str(request.path))}">다시 시도</a>'
+            f'<a class="btn btn-ghost" href="/">홈으로</a></div></div></div>')
+    wk = latest_week(lang)
+    html_out = _render_shell(lang, "error", title, msg, SITE_BASE + str(request.path), main, _week_inner(wk, lang), ssr_data={})
+    return Response(html_out, status=err.status if 400 <= err.status < 600 else 500, mimetype="text/html; charset=utf-8")
