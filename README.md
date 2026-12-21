@@ -6,7 +6,55 @@
 
 ---
 
-## 0. 2026-12-21 업그레이드 (v2) — 검색 노출 · SSR · 월요 마케팅 실행 워크플로우
+## 0. 빠른 안내 — 무엇이고, GenRank.com API를 어디서 어떻게 호출하며, 어떻게 실행하는가
+
+**BrandLens**는 GenRank.com API v2(`https://www.genrank.com/api/v2`)를 **서버에서만** 호출해, 1인·소규모 F&B 브랜드 마케터가 매주 월요일 오전 9시 주간 마케팅 회의 15분 전에 여는 **30초 주간 실행 브리핑**을 만드는 Flask 앱입니다.
+
+### GenRank.com API v2 호출 지점 (코드)
+
+- **`app.py` → `genrank_get(path, params, ttl)`** (파일 앞부분, 약 130행):
+  ```python
+  GENRANK_BASE = os.environ.get("GENRANK_API_BASE", "https://www.genrank.com/api/v2").rstrip("/")
+  resp = requests.get(f"{GENRANK_BASE}/{path}", params=pairs,
+                      headers={"Authorization": f"Bearer {key}", "Accept": "application/json"},
+                      timeout=UPSTREAM_TIMEOUT)
+  ```
+  모든 GenRank.com 호출은 이 한 함수를 지나며, `ETag`(If-None-Match) + TTL 메모리 캐시(`CACHE_TTL=1800`s), 429/5xx 시 만료 캐시로 저하(stale-if-error)합니다. API 키는 `GENRANK_API_KEY` 환경변수에서만 읽습니다(`_api_key()`, 코드·저장소·화면에 키 값 없음).
+- **쓰는 GenRank.com API v2 경로**:
+  `GET /categories` · `GET /categories/{key}` · `GET /categories/{key}/questions` · `GET /categories/{key}/matrix` · `GET /categories/{key}/citations` · `GET /categories/{key}/graph` · `GET /categories/{key}/rankings` · `GET /categories/{key}/history` · `GET /entities/search` · `GET /entities/{id}` · `GET /entities/{id}/overview` · `GET /questions/{slug}/results` · `GET /questions/results`(지역 질문 배치) · `GET /regions`(지역 온도차) · `GET /runs`(최신 완료 측정 주) · `GET /models`
+- **핵심 계산**: `compute_diagnosis()`(진단 조합) · `_build_questions()`(질문별 승패) · `_brandlens_score()`(자체 지수) · `_build_source_gap()`(빠진 출처) · `compute_region_gap()`(지역 상권 온도차) · `_build_weekly_plan()`·`build_calendar_ics()`(.ics 일정) · `_build_brief()`(매체별 PR·콘텐츠 브리프) · `latest_week()`(`/runs` 최신 완료 주)
+- **새 주 반영**: `latest_week()`가 `/runs?language=ko`의 최신 완료 주(`2026년 12월 20일 주 · 완료`)를 읽어 상단 배지·초기 HTML에 표시하고, 응답 캐시 TTL(30분) 후 재조회하며 Vercel CDN(`s-maxage=1800`, `stale-while-revalidate=86400`)을 함께 씁니다.
+- **실패 처리**: 서버는 `ApiError` JSON(`error`,`code`,`retry_after`)으로 429/503을 전달하고, 화면(`public/app.js` 앞부분 `api()`·`errorMessage()`·`renderError()`·`showLoader()`)은 25초 타임아웃, 429·5xx·네트워크 오류 안내와 **다시 시도** 버튼, 빈 검색 결과의 추천 브랜드 칩, 12초 지연 시 안내를 보여 줍니다.
+
+### 실행 방법 (로컬)
+
+```bash
+cd work_genrank_app
+python3 -m pip install -r requirements.txt      # Flask, requests, gunicorn
+export GENRANK_API_KEY="grk_..."                 # GenRank.com API 키 (서버 환경변수 전용)
+python3 app.py                                   # → http://127.0.0.1:8000
+```
+
+### 화면 (실제 배포 화면 캡처 · 외부 UI 프레임워크/CDN 없이 직접 작성한 CSS·SVG)
+
+| 홈 — 월요 브리핑(SSR + SPA) | 브랜드 진단 대시보드 | 월요 실행 워크플로우(지역·.ics·브리프) |
+|---|---|---|
+| ![홈](preview_home.png) | ![진단](preview_main.png) | ![워크플로우](preview_workflow.png) |
+
+| 질문 상세(실제 AI 원답·인용) | 카테고리 인사이트 | 휴대폰(390px, responsive.css) |
+|---|---|---|
+| ![질문 상세](preview_detail.png) | ![카테고리](preview_category.png) | ![모바일](preview_mobile.png) |
+
+### 주소
+
+- 배포(체험): https://brandlens-jeongje0927.vercel.app (Vercel Python Serverless · `api/index.py` → `app.py`)
+- 소스: https://github.com/jeongje0927/brandlens · 시연 영상: https://youtu.be/bitCkBDvw74
+- 페이지 경로: `/` (실제 진단 SSR 홈) · `/brand/<brand_slug>` · `/category/<category_key>` · `/question/<question_slug>` · `/regions` · `/robots.txt` · `/sitemap.xml` · `/og.png`
+- API 경로: `/api/health` `/api/week` `/api/home` `/api/presets` `/api/categories` `/api/search` `/api/diagnosis` `/api/question` `/api/network` `/api/trend` `/api/category` `/api/models` `/api/regions` `/api/brief?brand=&format=md` `/api/calendar.ics?brand=`
+
+---
+
+## 1. 업그레이드 (v2, 2026-12-21) — 검색 노출 · SSR · 월요 마케팅 실행 워크플로우
 
 - **검색 노출**: 모든 응답에 `X-Robots-Tag: index, follow`(Flask `after_request` + `vercel.json` `headers`), HTML에 `<meta name="robots" content="index, follow">`, `/robots.txt`, `/sitemap.xml`(브랜드·카테고리·질문 URL 포함), `/og.png`(1200×630 PNG, `tools/make_og.py`로 생성·`public/og.png` 서빙).
 - **개별 주소 + 서버 렌더링(SSR)**: `/`, `/brand/<entity_id>`, `/category/<category_key>`, `/question/<slug>`, `/regions` — 각 경로에서 Flask가 GenRank.com API v2 실제 데이터로 `<title>`, `<meta name="description">`, `og:title/description/image`, `rel="canonical"`, JSON-LD를 동적으로 주입하고, 초기 HTML `<main>`에 실제 진단 결과(BrandLens 지수·카테고리 순위·AI 노출률·질문별 승패·빠진 출처 도메인·주간 실행 플랜·지역 상권 온도차)를 JS 없이 렌더합니다. JS가 로드되면 같은 화면이 인터랙티브 SPA로 이어집니다.
@@ -21,7 +69,7 @@
 
 ---
 
-## 1. 한눈에 보기
+## 2. 한눈에 보기
 
 | 홈 (검색 + 카테고리 예시) | 진단 대시보드 |
 |---|---|
@@ -54,7 +102,7 @@ BrandLens는 카테고리 순위표를 보여주지 않고, **브랜드 하나�
 
 ---
 
-## 2. 아키텍처
+## 3. 아키텍처
 
 ```
 work_genrank_app/
@@ -62,11 +110,14 @@ work_genrank_app/
 ├── api/
 │   └── index.py         # Vercel Python Serverless Function 진입점 (from app import app)
 ├── public/
+│   ├── shell.html       # SSR HTML 셸 템플릿 (title·description·og·canonical·JSON-LD·본문을 서버가 주입; app.py 에도 SHELL_TEMPLATE 내장)
 │   ├── og.png           # 1200×630 OG 공유 이미지 (tools/make_og.py 로 생성)
-│   ├── styles.css       # 반응형 디자인 시스템 + 인쇄 스타일 (외부 CDN 없음)
-│   └── app.js           # 바닐라 JS SPA: 라우터·차트(SVG)·네트워크 그래프·처방전·i18n
+│   ├── styles.css       # 디자인 시스템 (외부 CDN·프레임워크 없음, 직접 작성 CSS·SVG)
+│   ├── responsive.css   # 휴대폰(≤720/≤640px)·태블릿(≤960/≤1020px)·인쇄 @media 스타일
+│   ├── i18n.js          # 한국어/영어 번역 사전 (window.BRANDLENS_I18N)
+│   └── app.js           # 바닐라 JS SPA: api()(타임아웃·오류 처리)→라우터→차트·그래프·처방전·월요 워크플로우(.ics/브리프/지역)
 ├── requirements.txt     # Flask, requests, gunicorn
-├── vercel.json          # Vercel 라우팅(/api/:ep → /api/index.py?__ep=:ep rewrite, public/** 포함)
+├── vercel.json          # Vercel rewrite(/api/:ep→?__ep, /brand/:id·/category/:key·/question/:slug·/regions·/robots.txt·/sitemap.xml→?__page) + X-Robots-Tag: index, follow 헤더
 ├── Procfile             # Render 등 일반 PaaS용 (gunicorn app:app)
 ├── .env.example         # 환경변수 예시 (값 없음)
 ├── .gitignore           # .env, __pycache__, .vercel 등 제외
@@ -133,7 +184,7 @@ work_genrank_app/
 
 ---
 
-## 3. 로컬 실행
+## 4. 로컬 실행
 
 ```bash
 cd work_genrank_app
@@ -182,7 +233,7 @@ vercel --prod
 
 ---
 
-## 4. 진단 로직 메모 (투명성)
+## 5. 진단 로직 메모 (투명성)
 
 ### BrandLens 지수 (자체 지표)
 
@@ -210,7 +261,7 @@ BrandLens 지수 = 0.5 × 업계순위 + 0.3 × 점유율 + 0.2 × 질문커버�
 
 ---
 
-## 5. 검증 결과 (2026-12-21 실제 API·실제 브라우저)
+## 6. 검증 결과 (2026-12-21 실제 API·실제 브라우저)
 
 - **실서버 E2E**: `python3 app.py`를 실제로 띄우고 헤드리스 Chromium(Playwright)으로 조작. 콘솔 오류 0건.
   - `/?brand=스타벅스`: KPI 카드 4 · 질문 행 8 · 히트맵 셀 60 · 인용 도메인 12 · 공언급 노드 18 · 추이 라인 5 · 처방 카드 9 렌더 확인. 페이지에 `출처: GenRank.com` 표기 확인.
@@ -223,7 +274,7 @@ BrandLens 지수 = 0.5 × 업계순위 + 0.3 × 점유율 + 0.2 × 질문커버�
 
 ---
 
-## 6. 데이터 라이선스 및 고지
+## 7. 데이터 라이선스 및 고지
 
 - **출처: GenRank.com** — 화면 상단 배지, 푸터, 차트 캡션, 공유 요약문, README 전반에 표기합니다.
 - GenRank.com Data 라이선스(약관 제3조)에 따라 조회·분석·제품 내 사용은 하며, 지수를 그대로 재배포하는 데이터 상품·순위 사이트가 아니라 **분석·진단·처방**으로 재구성한 결과물입니다.

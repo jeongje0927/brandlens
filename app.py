@@ -41,285 +41,6 @@ LANGS = ("ko", "en")
 CATEGORY_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,80}$")
 MAX_COMPETITORS = 3
 
-# --------------------------------------------------------------------------
-# 사이트 · GenRank.com 링크 · 측정 주 헬퍼
-# --------------------------------------------------------------------------
-SITE_BASE = os.environ.get("BRANDLENS_SITE_BASE", "https://brandlens-jeongje0927.vercel.app").rstrip("/")
-KST = timezone(timedelta(hours=9))
-LOCALES = {"ko": "ko-kr", "en": "en-us"}
-OG_IMAGE_URL = SITE_BASE + "/og.png"
-
-# SSR HTML 셸 템플릿 (파일 I/O 없이 함수 번들에 포함되도록 app.py 안에 둔다)
-SHELL_TEMPLATE = r"""<!doctype html>
-<html lang="%%LANG%%">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>%%TITLE%%</title>
-  <meta name="description" content="%%DESC%%">
-  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
-  <link rel="canonical" href="%%CANONICAL%%">
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="BrandLens">
-  <meta property="og:locale" content="%%OG_LOCALE%%">
-  <meta property="og:title" content="%%OG_TITLE%%">
-  <meta property="og:description" content="%%OG_DESC%%">
-  <meta property="og:url" content="%%CANONICAL%%">
-  <meta property="og:image" content="%%OG_IMAGE%%">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="BrandLens — AI 검색 브랜드 진단 · 월요 마케팅 실행 브리프">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="%%OG_TITLE%%">
-  <meta name="twitter:description" content="%%OG_DESC%%">
-  <meta name="twitter:image" content="%%OG_IMAGE%%">
-  <link rel="alternate" hreflang="ko" href="%%ALT_KO%%">
-  <link rel="alternate" hreflang="en" href="%%ALT_EN%%">
-  <link rel="alternate" hreflang="x-default" href="%%CANONICAL%%">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2314182F'/%3E%3Ccircle cx='29' cy='29' r='13' fill='none' stroke='%23FFB020' stroke-width='5'/%3E%3Cpath d='M39 39l12 12' stroke='%23FFB020' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='29' cy='29' r='4' fill='%2360A5FA'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/styles.css">
-  %%JSONLD%%
-</head>
-<body data-view="%%VIEW%%">
-  <header class="topbar" id="topbar">
-    <div class="topbar-inner">
-      <a class="brand" href="/" data-action="home" aria-label="BrandLens 홈">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 40 40" width="34" height="34"><defs><linearGradient id="lgm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFB020"/><stop offset="1" stop-color="#F97316"/></linearGradient></defs><rect width="40" height="40" rx="11" fill="#14182F"/><circle cx="18" cy="18" r="8.5" fill="none" stroke="url(#lgm)" stroke-width="3.4"/><path d="M24.5 24.5L31 31" stroke="url(#lgm)" stroke-width="3.8" stroke-linecap="round"/><circle cx="18" cy="18" r="2.8" fill="#60A5FA"/></svg>
-        </span>
-        <span class="brand-text">
-          <strong>BrandLens</strong>
-          <span class="brand-sub" id="brand-sub">AI 검색 브랜드 진단</span>
-        </span>
-      </a>
-      <div class="topbar-right">
-        <a class="week-badge" id="top-week-badge" href="/regions" title="GenRank.com 주간 측정 주">%%WEEK_BADGE%%</a>
-        <span class="source-badge" id="source-badge">출처: GenRank.com</span>
-        <div class="lang-switch" role="group" aria-label="Language / 언어">
-          <button type="button" data-action="lang" data-lang="ko" id="lang-ko">KO</button>
-          <button type="button" data-action="lang" data-lang="en" id="lang-en">EN</button>
-        </div>
-      </div>
-    </div>
-  </header>
-
-  <main id="app" aria-live="polite">%%SSR_MAIN%%</main>
-
-  <footer class="site-footer">
-    <div class="footer-inner">
-      <div class="footer-top">
-        <div class="footer-brand">
-          <span class="brand-mark small" aria-hidden="true">
-            <svg viewBox="0 0 40 40" width="26" height="26"><rect width="40" height="40" rx="11" fill="#232A4D"/><circle cx="18" cy="18" r="8.5" fill="none" stroke="#FFB020" stroke-width="3.4"/><path d="M24.5 24.5L31 31" stroke="#FFB020" stroke-width="3.8" stroke-linecap="round"/><circle cx="18" cy="18" r="2.8" fill="#60A5FA"/></svg>
-          </span>
-          <div>
-            <strong>BrandLens</strong>
-            <p id="footer-tagline">AI 검색 시대의 브랜드 진단 · 월요 마케팅 실행 워크플로우</p>
-          </div>
-        </div>
-        <p class="footer-source" id="footer-source"><strong>출처: GenRank.com</strong> — 모든 AI 검색 지수·인용 데이터는 <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a> API v2에서 제공됩니다.</p>
-      </div>
-      <p class="footer-note" id="footer-note">BrandLens의 지수·처방은 GenRank.com 공식 지표가 아닌 자체 분석이며, AI 추천 순위는 품질·판매 순위를 의미하지 않습니다. 데이터 라이선스: GenRank.com Data (출처 표시).</p>
-      <p class="footer-meta" id="footer-meta">GenRank.com API v2 · BrandLens는 서버에서만 API 키를 사용합니다.</p>
-    </div>
-  </footer>
-
-  <div id="modal-root"></div>
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script>window.__SSR__ = %%SSR_DATA%%;</script>
-  <script src="/app.js"></script>
-</body>
-</html>
-"""
-DEMO_BRANDS = {
-    "ko": os.environ.get("BRANDLENS_DEMO_BRAND_KO", "스타벅스"),
-    "en": os.environ.get("BRANDLENS_DEMO_BRAND_EN", "Starbucks"),
-}
-# 지역 상권 온도차에 우선 사용할 지역 (서울·경기·부산 + 광역시·제주)
-REGION_PRIORITY_SLUGS = [
-    "seoul-gangnam", "seoul-mapo", "seoul-songpa", "seoul-yongsan",
-    "gg-suwon", "gg-bundang", "busan-haeundae",
-    "busan", "daegu", "daejeon", "gwangju", "incheon", "jeju",
-]
-WEEKDAYS = {"ko": ["화", "수", "목", "금"], "en": ["Tue", "Wed", "Thu", "Fri"]}
-TYPE_LABELS = {
-    "ko": {"portal": "포털·블로그", "social": "소셜·영상", "community": "커뮤니티", "directory": "디렉터리",
-           "shopping": "쇼핑", "media": "미디어", "reference": "레퍼런스", "public": "공공", "other": "기타"},
-    "en": {"portal": "Portal · Blog", "social": "Social · Video", "community": "Community", "directory": "Directory",
-           "shopping": "Shopping", "media": "Media", "reference": "Reference", "public": "Public", "other": "Other"},
-}
-
-
-def _type_label(t, lang="ko"):
-    labels = TYPE_LABELS.get(lang, TYPE_LABELS["ko"])
-    return labels.get(t or "other", labels.get("other", t or "other"))
-
-
-def _qpath(value) -> str:
-    return quote(str(value or ""), safe="")
-
-
-def genrank_entity_url(slug, lang="ko"):
-    return f"https://www.genrank.com/{LOCALES.get(lang, 'ko-kr')}/e/{_qpath(slug)}"
-
-
-def genrank_category_url(key, lang="ko"):
-    return f"https://www.genrank.com/{LOCALES.get(lang, 'ko-kr')}/c/{_qpath(key)}"
-
-
-def genrank_question_url(slug, lang="ko"):
-    return f"https://www.genrank.com/{LOCALES.get(lang, 'ko-kr')}/q/{_qpath(slug)}"
-
-
-def site_brand_url(slug):
-    return f"{SITE_BASE}/brand/{_qpath(slug)}"
-
-
-def site_category_url(key):
-    return f"{SITE_BASE}/category/{_qpath(key)}"
-
-
-def site_question_url(slug):
-    return f"{SITE_BASE}/question/{_qpath(slug)}"
-
-
-def site_regions_url():
-    return f"{SITE_BASE}/regions"
-
-
-def _week_label(week_start, lang="ko") -> str:
-    try:
-        d = date.fromisoformat(str(week_start)[:10])
-    except Exception:
-        return str(week_start or "")
-    if lang == "en":
-        return f"Week of {d.strftime('%b')} {d.day}, {d.year}"
-    return f"{d.year}년 {d.month}월 {d.day}일 주"
-
-
-def _to_kst_str(iso):
-    if not iso:
-        return None
-    try:
-        dt = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt.astimezone(KST).strftime("%Y-%m-%d %H:%M KST")
-    except Exception:
-        return None
-
-
-_week_cache: dict = {}
-_week_cache_at: dict = {}
-
-
-def latest_week(lang="ko") -> dict:
-    """GenRank.com /runs?language=ko 에서 최신 '완료' 주간 측정 주를 가져온다."""
-    now = time.time()
-    if _week_cache.get(lang) and now - _week_cache_at.get(lang, 0) < 300:
-        return _week_cache[lang]
-    info = None
-    try:
-        data = genrank_get("runs", {"language": lang, "weeks": 8}, ttl=300)
-        runs = data.get("runs") or []
-        completed = [r for r in runs if r.get("scope") == "national" and r.get("status") == "completed" and r.get("week_start")]
-        completed.sort(key=lambda r: r.get("week_start") or "", reverse=True)
-        running = next((r for r in runs if r.get("status") == "running"), None)
-        latest = completed[0] if completed else None
-        if latest:
-            ws = latest["week_start"][:10]
-            d = date.fromisoformat(ws)
-            label = _week_label(ws, lang)
-            info = {
-                "week_start": ws,
-                "week_end": (d + timedelta(days=6)).isoformat(),
-                "status": "completed",
-                "status_label": "완료" if lang == "ko" else "completed",
-                "label": label,
-                "label_full": label + (" · 완료" if lang == "ko" else " · completed"),
-                "completed_at": latest.get("completed_at"),
-                "completed_at_kst": _to_kst_str(latest.get("completed_at")),
-                "questions_total": latest.get("questions_total"),
-                "questions_completed": latest.get("questions_completed"),
-                "running": bool(running),
-                "methodology_version": (data.get("meta") or {}).get("methodology_version"),
-                "source_url": "https://www.genrank.com/api/v2/runs?language=" + lang,
-            }
-    except ApiError:
-        info = None
-    if not info:
-        today = datetime.now(KST).date()
-        ws_date = today - timedelta(days=(today.weekday() + 1) % 7)
-        ws = ws_date.isoformat()
-        label = _week_label(ws, lang)
-        info = {
-            "week_start": ws, "week_end": (ws_date + timedelta(days=6)).isoformat(),
-            "status": "unknown", "status_label": "확인 중" if lang == "ko" else "checking",
-            "label": label, "label_full": label + (" · 확인 중" if lang == "ko" else " · checking"),
-            "completed_at": None, "completed_at_kst": None, "questions_total": None,
-            "questions_completed": None, "running": False, "methodology_version": None,
-            "source_url": "https://www.genrank.com/api/v2/runs?language=" + lang,
-        }
-    _week_cache[lang] = info
-    _week_cache_at[lang] = now
-    return info
-
-
-def _target_week_dates():
-    """이번 주 화~금 날짜 (주말이면 다가오는 다음 주 화~금)."""
-    today = datetime.now(KST).date()
-    monday = today - timedelta(days=today.weekday())
-    if today.weekday() >= 5:
-        monday = monday + timedelta(days=7)
-    return [monday + timedelta(days=i) for i in (1, 2, 3, 4)], monday
-
-
-def _norm_sp(s) -> str:
-    return re.sub(r"\s+", " ", str(s or "")).strip().lower()
-
-
-def _name_matches(brand_names, cand) -> bool:
-    c = _norm_sp(cand)
-    if not c:
-        return False
-    for bn in brand_names:
-        b = _norm_sp(bn)
-        if len(b) < 2:
-            continue
-        if c == b or c.startswith(b + " ") or c.startswith(b + "(") or c.startswith(b + "-") or (len(b) >= 4 and c.startswith(b)):
-            return True
-    return False
-
-
-def _user_problem(lang="ko") -> dict:
-    if lang == "en":
-        return {
-            "who": "A solo or small F&B / franchise brand marketer or owner",
-            "when": "Every Monday 9:00 AM, 15 minutes before the weekly marketing meeting — right after GenRank.com publishes the new weekly index",
-            "before": "Copying 20 questions into 6 AI services one by one, screenshotting answers and organising them by hand — about 2 hours every week",
-            "after": "A 30-second Monday execution briefing: win/lose questions, missing source domains, regional gaps and a Tue–Fri .ics action calendar",
-            "line": "Every Monday 9:00 AM, 15 minutes before the weekly marketing meeting — 2 hours of copy-pasting 20 questions into 6 AI services becomes a 30-second execution briefing.",
-        }
-    return {
-        "who": "1인·소규모 F&B/프랜차이즈 브랜드 마케터·대표",
-        "when": "매주 월요일 오전 9시, 주간 마케팅 회의 15분 전 (GenRank.com 새 주간 데이터가 나온 직후)",
-        "before": "6개 AI 서비스에 질문 20개를 하나씩 복붙하고 답변을 캡처·정리하던 약 2시간",
-        "after": "30초 주간 실행 브리핑: 이긴 질문·진 질문, 빠진 출처 도메인, 지역 온도차, 화~금 .ics 실행 일정",
-        "line": "매주 월요일 오전 9시, 주간 마케팅 회의 15분 전 — 6개 AI에 질문 20개를 직접 복붙·캡처하던 2시간을 30초 주간 실행 브리핑으로 줄입니다.",
-    }
-
-# 진단 예시로 쓰는 카테고리 (GenRank 인덱스의 실제 leaf key)
-PRESET_CATEGORY_KEYS = [
-    "products-food-coffee",
-    "products-beauty-skincare",
-    "products-home-appliances-major",
-    "services-fitness-gyms",
-    "services-financial-creditcards",
-    "products-fashion-activewear",
-    "services-beauty-hair",
-    "products-baby-diapering",
-]
-
 app = Flask(__name__, static_folder=None)
 app.config["JSON_AS_ASCII"] = False
 try:  # Flask 2.3+
@@ -2449,7 +2170,12 @@ def _ssr_diagnosis(d, lang="ko", include_brief=True):
 
 
 def _render_shell(lang, view, title, desc, canonical, ssr_main, week_inner, ssr_data=None, jsonld=None, og_title=None, og_desc=None):
-    tpl = SHELL_TEMPLATE
+    tpl = None
+    try:  # public/shell.html 이 함수 번들에 있으면 그것을, 없으면 app.py 에 내장된 SHELL_TEMPLATE 를 쓴다
+        with open(os.path.join(PUBLIC_DIR, "shell.html"), "r", encoding="utf-8") as fh:
+            tpl = fh.read()
+    except OSError:
+        tpl = SHELL_TEMPLATE
     alt_en = canonical + (("&" if "?" in canonical else "?") + "lang=en")
     alt_ko = canonical + (("&" if "?" in canonical else "?") + "lang=ko")
     data_json = json.dumps(ssr_data if ssr_data is not None else {}, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
@@ -2995,6 +2721,288 @@ def catch_all(path):
     if "/" not in path and "." not in path:
         return _dispatch_page("home")
     return _serve_public(path)
+
+
+# --------------------------------------------------------------------------
+# 사이트 · GenRank.com 링크 · 측정 주 헬퍼
+# --------------------------------------------------------------------------
+SITE_BASE = os.environ.get("BRANDLENS_SITE_BASE", "https://brandlens-jeongje0927.vercel.app").rstrip("/")
+KST = timezone(timedelta(hours=9))
+LOCALES = {"ko": "ko-kr", "en": "en-us"}
+OG_IMAGE_URL = SITE_BASE + "/og.png"
+
+# SSR HTML 셸 템플릿 (파일 I/O 없이 함수 번들에 포함되도록 app.py 안에 둔다)
+SHELL_TEMPLATE = r"""<!doctype html>
+<html lang="%%LANG%%">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>%%TITLE%%</title>
+  <meta name="description" content="%%DESC%%">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  <link rel="canonical" href="%%CANONICAL%%">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="BrandLens">
+  <meta property="og:locale" content="%%OG_LOCALE%%">
+  <meta property="og:title" content="%%OG_TITLE%%">
+  <meta property="og:description" content="%%OG_DESC%%">
+  <meta property="og:url" content="%%CANONICAL%%">
+  <meta property="og:image" content="%%OG_IMAGE%%">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="BrandLens — AI 검색 브랜드 진단 · 월요 마케팅 실행 브리프">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="%%OG_TITLE%%">
+  <meta name="twitter:description" content="%%OG_DESC%%">
+  <meta name="twitter:image" content="%%OG_IMAGE%%">
+  <link rel="alternate" hreflang="ko" href="%%ALT_KO%%">
+  <link rel="alternate" hreflang="en" href="%%ALT_EN%%">
+  <link rel="alternate" hreflang="x-default" href="%%CANONICAL%%">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2314182F'/%3E%3Ccircle cx='29' cy='29' r='13' fill='none' stroke='%23FFB020' stroke-width='5'/%3E%3Cpath d='M39 39l12 12' stroke='%23FFB020' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='29' cy='29' r='4' fill='%2360A5FA'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/responsive.css">
+  %%JSONLD%%
+</head>
+<body data-view="%%VIEW%%">
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" data-action="home" aria-label="BrandLens 홈">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="34" height="34"><defs><linearGradient id="lgm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFB020"/><stop offset="1" stop-color="#F97316"/></linearGradient></defs><rect width="40" height="40" rx="11" fill="#14182F"/><circle cx="18" cy="18" r="8.5" fill="none" stroke="url(#lgm)" stroke-width="3.4"/><path d="M24.5 24.5L31 31" stroke="url(#lgm)" stroke-width="3.8" stroke-linecap="round"/><circle cx="18" cy="18" r="2.8" fill="#60A5FA"/></svg>
+        </span>
+        <span class="brand-text">
+          <strong>BrandLens</strong>
+          <span class="brand-sub" id="brand-sub">AI 검색 브랜드 진단</span>
+        </span>
+      </a>
+      <div class="topbar-right">
+        <a class="week-badge" id="top-week-badge" href="/regions" title="GenRank.com 주간 측정 주">%%WEEK_BADGE%%</a>
+        <span class="source-badge" id="source-badge">출처: GenRank.com</span>
+        <div class="lang-switch" role="group" aria-label="Language / 언어">
+          <button type="button" data-action="lang" data-lang="ko" id="lang-ko">KO</button>
+          <button type="button" data-action="lang" data-lang="en" id="lang-en">EN</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="app" aria-live="polite">%%SSR_MAIN%%</main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <span class="brand-mark small" aria-hidden="true">
+            <svg viewBox="0 0 40 40" width="26" height="26"><rect width="40" height="40" rx="11" fill="#232A4D"/><circle cx="18" cy="18" r="8.5" fill="none" stroke="#FFB020" stroke-width="3.4"/><path d="M24.5 24.5L31 31" stroke="#FFB020" stroke-width="3.8" stroke-linecap="round"/><circle cx="18" cy="18" r="2.8" fill="#60A5FA"/></svg>
+          </span>
+          <div>
+            <strong>BrandLens</strong>
+            <p id="footer-tagline">AI 검색 시대의 브랜드 진단 · 월요 마케팅 실행 워크플로우</p>
+          </div>
+        </div>
+        <p class="footer-source" id="footer-source"><strong>출처: GenRank.com</strong> — 모든 AI 검색 지수·인용 데이터는 <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a> API v2에서 제공됩니다.</p>
+      </div>
+      <p class="footer-note" id="footer-note">BrandLens의 지수·처방은 GenRank.com 공식 지표가 아닌 자체 분석이며, AI 추천 순위는 품질·판매 순위를 의미하지 않습니다. 데이터 라이선스: GenRank.com Data (출처 표시).</p>
+      <p class="footer-meta" id="footer-meta">GenRank.com API v2 · BrandLens는 서버에서만 API 키를 사용합니다.</p>
+    </div>
+  </footer>
+
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script>window.__SSR__ = %%SSR_DATA%%;</script>
+  <script src="/i18n.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
+"""
+DEMO_BRANDS = {
+    "ko": os.environ.get("BRANDLENS_DEMO_BRAND_KO", "스타벅스"),
+    "en": os.environ.get("BRANDLENS_DEMO_BRAND_EN", "Starbucks"),
+}
+# 지역 상권 온도차에 우선 사용할 지역 (서울·경기·부산 + 광역시·제주)
+REGION_PRIORITY_SLUGS = [
+    "seoul-gangnam", "seoul-mapo", "seoul-songpa", "seoul-yongsan",
+    "gg-suwon", "gg-bundang", "busan-haeundae",
+    "busan", "daegu", "daejeon", "gwangju", "incheon", "jeju",
+]
+WEEKDAYS = {"ko": ["화", "수", "목", "금"], "en": ["Tue", "Wed", "Thu", "Fri"]}
+TYPE_LABELS = {
+    "ko": {"portal": "포털·블로그", "social": "소셜·영상", "community": "커뮤니티", "directory": "디렉터리",
+           "shopping": "쇼핑", "media": "미디어", "reference": "레퍼런스", "public": "공공", "other": "기타"},
+    "en": {"portal": "Portal · Blog", "social": "Social · Video", "community": "Community", "directory": "Directory",
+           "shopping": "Shopping", "media": "Media", "reference": "Reference", "public": "Public", "other": "Other"},
+}
+
+
+def _type_label(t, lang="ko"):
+    labels = TYPE_LABELS.get(lang, TYPE_LABELS["ko"])
+    return labels.get(t or "other", labels.get("other", t or "other"))
+
+
+def _qpath(value) -> str:
+    return quote(str(value or ""), safe="")
+
+
+def genrank_entity_url(slug, lang="ko"):
+    return f"https://www.genrank.com/{LOCALES.get(lang, 'ko-kr')}/e/{_qpath(slug)}"
+
+
+def genrank_category_url(key, lang="ko"):
+    return f"https://www.genrank.com/{LOCALES.get(lang, 'ko-kr')}/c/{_qpath(key)}"
+
+
+def genrank_question_url(slug, lang="ko"):
+    return f"https://www.genrank.com/{LOCALES.get(lang, 'ko-kr')}/q/{_qpath(slug)}"
+
+
+def site_brand_url(slug):
+    return f"{SITE_BASE}/brand/{_qpath(slug)}"
+
+
+def site_category_url(key):
+    return f"{SITE_BASE}/category/{_qpath(key)}"
+
+
+def site_question_url(slug):
+    return f"{SITE_BASE}/question/{_qpath(slug)}"
+
+
+def site_regions_url():
+    return f"{SITE_BASE}/regions"
+
+
+def _week_label(week_start, lang="ko") -> str:
+    try:
+        d = date.fromisoformat(str(week_start)[:10])
+    except Exception:
+        return str(week_start or "")
+    if lang == "en":
+        return f"Week of {d.strftime('%b')} {d.day}, {d.year}"
+    return f"{d.year}년 {d.month}월 {d.day}일 주"
+
+
+def _to_kst_str(iso):
+    if not iso:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(KST).strftime("%Y-%m-%d %H:%M KST")
+    except Exception:
+        return None
+
+
+_week_cache: dict = {}
+_week_cache_at: dict = {}
+
+
+def latest_week(lang="ko") -> dict:
+    """GenRank.com /runs?language=ko 에서 최신 '완료' 주간 측정 주를 가져온다."""
+    now = time.time()
+    if _week_cache.get(lang) and now - _week_cache_at.get(lang, 0) < 300:
+        return _week_cache[lang]
+    info = None
+    try:
+        data = genrank_get("runs", {"language": lang, "weeks": 8}, ttl=300)
+        runs = data.get("runs") or []
+        completed = [r for r in runs if r.get("scope") == "national" and r.get("status") == "completed" and r.get("week_start")]
+        completed.sort(key=lambda r: r.get("week_start") or "", reverse=True)
+        running = next((r for r in runs if r.get("status") == "running"), None)
+        latest = completed[0] if completed else None
+        if latest:
+            ws = latest["week_start"][:10]
+            d = date.fromisoformat(ws)
+            label = _week_label(ws, lang)
+            info = {
+                "week_start": ws,
+                "week_end": (d + timedelta(days=6)).isoformat(),
+                "status": "completed",
+                "status_label": "완료" if lang == "ko" else "completed",
+                "label": label,
+                "label_full": label + (" · 완료" if lang == "ko" else " · completed"),
+                "completed_at": latest.get("completed_at"),
+                "completed_at_kst": _to_kst_str(latest.get("completed_at")),
+                "questions_total": latest.get("questions_total"),
+                "questions_completed": latest.get("questions_completed"),
+                "running": bool(running),
+                "methodology_version": (data.get("meta") or {}).get("methodology_version"),
+                "source_url": "https://www.genrank.com/api/v2/runs?language=" + lang,
+            }
+    except ApiError:
+        info = None
+    if not info:
+        today = datetime.now(KST).date()
+        ws_date = today - timedelta(days=(today.weekday() + 1) % 7)
+        ws = ws_date.isoformat()
+        label = _week_label(ws, lang)
+        info = {
+            "week_start": ws, "week_end": (ws_date + timedelta(days=6)).isoformat(),
+            "status": "unknown", "status_label": "확인 중" if lang == "ko" else "checking",
+            "label": label, "label_full": label + (" · 확인 중" if lang == "ko" else " · checking"),
+            "completed_at": None, "completed_at_kst": None, "questions_total": None,
+            "questions_completed": None, "running": False, "methodology_version": None,
+            "source_url": "https://www.genrank.com/api/v2/runs?language=" + lang,
+        }
+    _week_cache[lang] = info
+    _week_cache_at[lang] = now
+    return info
+
+
+def _target_week_dates():
+    """이번 주 화~금 날짜 (주말이면 다가오는 다음 주 화~금)."""
+    today = datetime.now(KST).date()
+    monday = today - timedelta(days=today.weekday())
+    if today.weekday() >= 5:
+        monday = monday + timedelta(days=7)
+    return [monday + timedelta(days=i) for i in (1, 2, 3, 4)], monday
+
+
+def _norm_sp(s) -> str:
+    return re.sub(r"\s+", " ", str(s or "")).strip().lower()
+
+
+def _name_matches(brand_names, cand) -> bool:
+    c = _norm_sp(cand)
+    if not c:
+        return False
+    for bn in brand_names:
+        b = _norm_sp(bn)
+        if len(b) < 2:
+            continue
+        if c == b or c.startswith(b + " ") or c.startswith(b + "(") or c.startswith(b + "-") or (len(b) >= 4 and c.startswith(b)):
+            return True
+    return False
+
+
+def _user_problem(lang="ko") -> dict:
+    if lang == "en":
+        return {
+            "who": "A solo or small F&B / franchise brand marketer or owner",
+            "when": "Every Monday 9:00 AM, 15 minutes before the weekly marketing meeting — right after GenRank.com publishes the new weekly index",
+            "before": "Copying 20 questions into 6 AI services one by one, screenshotting answers and organising them by hand — about 2 hours every week",
+            "after": "A 30-second Monday execution briefing: win/lose questions, missing source domains, regional gaps and a Tue–Fri .ics action calendar",
+            "line": "Every Monday 9:00 AM, 15 minutes before the weekly marketing meeting — 2 hours of copy-pasting 20 questions into 6 AI services becomes a 30-second execution briefing.",
+        }
+    return {
+        "who": "1인·소규모 F&B/프랜차이즈 브랜드 마케터·대표",
+        "when": "매주 월요일 오전 9시, 주간 마케팅 회의 15분 전 (GenRank.com 새 주간 데이터가 나온 직후)",
+        "before": "6개 AI 서비스에 질문 20개를 하나씩 복붙하고 답변을 캡처·정리하던 약 2시간",
+        "after": "30초 주간 실행 브리핑: 이긴 질문·진 질문, 빠진 출처 도메인, 지역 온도차, 화~금 .ics 실행 일정",
+        "line": "매주 월요일 오전 9시, 주간 마케팅 회의 15분 전 — 6개 AI에 질문 20개를 직접 복붙·캡처하던 2시간을 30초 주간 실행 브리핑으로 줄입니다.",
+    }
+
+# 진단 예시로 쓰는 카테고리 (GenRank 인덱스의 실제 leaf key)
+PRESET_CATEGORY_KEYS = [
+    "products-food-coffee",
+    "products-beauty-skincare",
+    "products-home-appliances-major",
+    "services-fitness-gyms",
+    "services-financial-creditcards",
+    "products-fashion-activewear",
+    "services-beauty-hair",
+    "products-baby-diapering",
+]
 
 
 if __name__ == "__main__":

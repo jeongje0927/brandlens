@@ -1,0 +1,73 @@
+/* ==========================================================================
+   BrandLens — 반응형(휴대폰·태블릿) 및 인쇄 스타일
+   styles.css 뒤에 로드된다. viewport<meta name="viewport" content="width=device-width, initial-scale=1">
+   기준: 1280px 데스크톱 / 960px 이하 태블릿 / 640px 이하 휴대폰(390px) / print
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) { .hero-art .orbit { animation: none; } .hero-eyebrow .pulse { animation: none; } }
+
+@media (max-width: 1020px) {
+  .hero-inner { grid-template-columns: 1fr; gap: 20px; padding-top: 44px; }
+  .hero-art { display: none; }
+  .diag-head { grid-template-columns: 1fr; }
+  .score-card { border-left: 0; border-top: 1px dashed var(--line); padding-left: 0; padding-top: 18px; }
+  .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+  .split-2, .net-layout { grid-template-columns: 1fr; }
+  .gap-list { grid-template-columns: 1fr 1fr; }
+  .rx-grid { grid-template-columns: 1fr; }
+  .steps-grid { grid-template-columns: 1fr; }
+  .q-row { grid-template-columns: 90px minmax(0, 1fr) 150px 150px auto 40px; gap: 10px; }
+}
+
+@media (max-width: 720px) {
+  .container, .topbar-inner { padding: 0 16px; }
+  .brand-sub { display: none; }
+  .source-badge { font-size: 11px; padding: 5px 9px; }
+  .hero-title { font-size: 29px; }
+  .hero-sub { font-size: 14.5px; }
+  .search-box { padding: 6px 6px 6px 12px; }
+  .search-box .btn span.long { display: none; }
+  .kpi-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kpi-value { font-size: 22px; }
+  .brand-name { font-size: 25px; }
+  .brand-avatar { width: 50px; height: 50px; font-size: 20px; border-radius: 14px; }
+  .diag-head { padding: 20px 18px; }
+  .q-row { grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 6px; }
+  .q-row .q-ext { display: none; }
+  .q-row .q-verdict { grid-column: 1 / -1; }
+  .q-row .q-text { grid-column: 1 / -1; }
+  .q-row .q-detail-btn { display: none; }
+  .heat-insights { grid-template-columns: 1fr; }
+  .gap-list { grid-template-columns: 1fr; }
+  .podium-grid { grid-template-columns: 1fr; }
+  .movers-grid { grid-template-columns: 1fr; }
+  .summary-strip { grid-template-columns: 1fr; }
+  .section-body { padding: 16px; }
+  .preset-grid { grid-template-columns: 1fr; }
+  .home-cta { padding: 22px; }
+}
+
+@media print {
+  body { background: #fff; }
+  .topbar, .site-footer, .no-print, .modal-backdrop, .toast, #home-search, .filter-row, .comp-toolbar, .comp-suggest, .export-card .btn { display: none !important; }
+  .card, .kpi-card, .rx-card { box-shadow: none; break-inside: avoid; }
+  .section { break-inside: avoid; }
+  .diag-wrap { padding: 0; }
+  a { color: inherit; text-decoration: none; }
+}
+
+@media (max-width: 960px) {
+  .ssr-kpis { grid-template-columns: 1fr 1fr; }
+  .wf-grid, .ssr-brief-grid { grid-template-columns: 1fr; }
+  .persona-grid { grid-template-columns: 1fr 1fr; }
+  .ssr-plan-item { grid-template-columns: 1fr; }
+  .ssr-q-row { grid-template-columns: 1fr; gap: 4px; }
+  .persona-banner { font-size: 12.5px; }
+  #top-week-badge { display: none; }
+}
+
+@media print {
+  .week-badge, .persona-banner, .persona-box, .ssr-actions { display: none !important; }
+}
+
+@media (max-width: 720px) { .hero-persona { flex-direction: column; } }
