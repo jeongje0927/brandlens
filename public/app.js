@@ -10,6 +10,7 @@
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '#');
+  const safeHref = (u) => { const s = String(u || ''); return /^(https?:\/\/|\/)/i.test(s) ? s : '#'; };
   const nfmt = (n) => (n == null || isNaN(n) ? '—' : Number(n).toLocaleString(state.lang === 'ko' ? 'ko-KR' : 'en-US'));
   const pct = (v, d = 1) => (v == null || isNaN(v) ? '—' : (Number(v) * 100).toFixed(d) + '%');
   const pctp = (v, d = 1) => (v == null || isNaN(v) ? '—' : Number(v).toFixed(d) + '%');
@@ -282,6 +283,65 @@
     sumBattle: '질문 승패',
     sumRx: '핵심 처방',
     sumSource: '출처: GenRank.com · BrandLens 자체 분석(공식 지수 아님)',
+    // --- 월요 마케팅 실행 워크플로우 / SSR · 검색 노출 ---
+    weekChipPrefix: '측정 주',
+    weekDone: '완료',
+    personaTitle: '이 브랜드가 여는 순간',
+    personaWho: '누가', personaWhen: '언제', personaBefore: '기존', personaAfter: '개선',
+    briefingTitle: '이번 주 실제 진단 결과',
+    briefingSub: 'GenRank.com API v2 실제 데이터로 만든 주간 브리핑입니다. 브랜드를 검색하면 경쟁사 비교·질문 상세·주간 캘린더까지 이어집니다.',
+    briefingOpen: '{brand} 전체 진단 대시보드 열기',
+    briefingRefresh: '새로고침',
+    genrankBrand: 'GenRank.com 브랜드 페이지',
+    genrankCat: 'GenRank.com 카테고리 페이지',
+    genrankQ: 'GenRank.com 질문 페이지',
+    genrankSee: 'GenRank.com에서 보기',
+    wfTitle: '월요 마케팅 실행 워크플로우',
+    wfSub: '진단에서 끝나지 않고, 이번 주 화~금 실행 일정(.ics)과 매체별 PR·콘텐츠 브리프, 지역 상권 공략 우선순위까지 바로 내보냅니다.',
+    calTitle: '주간 실행 캘린더 (.ics)',
+    calSub: 'P1·P2·P3 처방전을 이번 주 화~금 실행 일정으로 캘린더 앱에 바로 등록합니다.',
+    calBtn: '주간 실행 캘린더(.ics) 다운로드',
+    planDay: '{day} {date} {time}',
+    briefTitle2: '매체별 PR·콘텐츠 브리프',
+    briefSub: '빠진 출처 도메인과 열세 질문의 실제 수치로 만든 실행 브리프입니다.',
+    briefCopy: '브리프 복사',
+    briefDownload: '브리프 .md 다운로드',
+    briefHeadline: '헤드라인 예시',
+    briefMust: '반드시 포함',
+    briefWhy: '왜',
+    briefFormat: '형식',
+    briefWhat: '무엇을',
+    briefChecklist: '체크리스트',
+    briefRivals: '경쟁사 인용',
+    briefLosing: '열세·공백 질문 대응 메시지',
+    regionTitle: '지역 상권별 AI 추천 온도차',
+    regionSub: 'GenRank.com 지역(Regions) 인덱스와 지역 질문을 엮어, 서울·경기·부산 등 상권별 AI 추천 격차와 로컬 마케팅 우선 지역을 보여줍니다.',
+    regionCol: '지역', regionOurRate: '우리 4주 노출률', regionDelta: '전국 대비', regionWeek: '이번 주', regionRank: '지역 순위', regionTop: '지역 1위',
+    regionPriority: '우선 공략 지역',
+    regionStrong: '강세 지역',
+    regionUnavailable: '지역 상권 데이터를 표시할 수 없습니다.',
+    regionOpen: '지역 상권 전체 보기',
+    regionPageTitle: '지역 상권별 AI 추천 온도차',
+    regionPageSub: '서울·경기·부산 등 상권별 AI 추천 격차와 로컬 마케팅 우선 지역',
+    rankOf: '{r}위 / {t}개',
+    searchSuggestTitle: '이런 브랜드를 찾아보세요',
+    searchEmpty2: '일치하는 브랜드가 없습니다. 추천 브랜드를 눌러 바로 진단해 보세요.',
+    searchFail: '검색 중 문제가 발생했습니다.',
+    retry2: '다시 시도',
+    err429: '요청 한도를 초과했습니다. {s}초 후 다시 시도해 주세요.',
+    err429b: '요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.',
+    errTimeout: 'GenRank.com 응답이 지연되고 있습니다(25초 초과). 잠시 후 다시 시도해 주세요.',
+    errNetwork: '네트워크에 연결하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.',
+    errServerKey: '서버에 GenRank API 키가 설정되지 않았습니다. 관리자에게 알려 주세요.',
+    errUpstream: 'GenRank.com API가 일시적으로 응답하지 않습니다. 잠시 후 다시 시도해 주세요.',
+    errGeneric: '데이터를 불러오지 못했습니다.',
+    errHint: '같은 문제가 계속되면 GenRank.com API 한도(분당 30건)에 걸렸을 수 있습니다. 잠시 후 다시 시도해 주세요.',
+    loaderSlow: '예상보다 오래 걸리고 있습니다. GenRank.com API가 지연되고 있을 수 있어요.',
+    qPageTitle: 'AI 질문 상세',
+    qTopBrands: '이 질문에 등장한 브랜드 (최근 4주)',
+    qResponses: 'AI 서비스별 답변과 인용 출처',
+    qBackHome: '홈으로',
+    genrankSourceLine: '출처: GenRank.com · 모든 AI 검색 지수·언급·인용 데이터는 GenRank.com API v2에서 제공됩니다.',
     // rx
     rx: {
       gap_question: (p, ctx) => ({
@@ -564,6 +624,46 @@
     sumBattle: 'Question verdicts',
     sumRx: 'Key prescriptions',
     sumSource: 'Source: GenRank.com · BrandLens own analysis (not an official score)',
+    weekChipPrefix: 'Week', weekDone: 'completed',
+    personaTitle: 'The moment this page is opened',
+    personaWho: 'Who', personaWhen: 'When', personaBefore: 'Before', personaAfter: 'After',
+    briefingTitle: 'Live diagnosis this week',
+    briefingSub: 'Weekly briefing built from real GenRank.com API v2 data. Search a brand for rivals, question detail and the weekly calendar.',
+    briefingOpen: 'Open the full {brand} diagnosis',
+    briefingRefresh: 'Refresh',
+    genrankBrand: 'GenRank.com brand page', genrankCat: 'GenRank.com category page', genrankQ: 'GenRank.com question page',
+    genrankSee: 'View on GenRank.com',
+    wfTitle: 'Monday marketing execution workflow',
+    wfSub: 'Not just a diagnosis: export a Tue–Fri .ics calendar, per-channel PR & content briefs and regional priority regions.',
+    calTitle: 'Weekly execution calendar (.ics)',
+    calSub: 'Add P1–P3 prescriptions to your calendar as Tue–Fri events this week.',
+    calBtn: 'Download weekly calendar (.ics)',
+    planDay: '{day} {date} {time}',
+    briefTitle2: 'PR & content brief by channel',
+    briefSub: 'Built from missing source domains and the real numbers of losing questions.',
+    briefCopy: 'Copy brief', briefDownload: 'Download brief (.md)',
+    briefHeadline: 'Headline ideas', briefMust: 'Must include', briefWhy: 'Why', briefFormat: 'Format', briefWhat: 'What', briefChecklist: 'Checklist', briefRivals: 'Rivals cited',
+    briefLosing: 'Messaging for losing / gap questions',
+    regionTitle: 'Regional AI recommendation temperature gap',
+    regionSub: 'Uses the GenRank.com Regions index and regional questions to compare AI recommendation across Seoul, Gyeonggi, Busan and more.',
+    regionCol: 'Region', regionOurRate: 'Our 4w visibility', regionDelta: 'vs national', regionWeek: 'This week', regionRank: 'Regional rank', regionTop: 'Top in region',
+    regionPriority: 'Priority regions', regionStrong: 'Strong regions', regionUnavailable: 'Regional data is not available here.', regionOpen: 'Open all regions',
+    regionPageTitle: 'Regional AI recommendation gap', regionPageSub: 'AI recommendation gaps across regions and local marketing priorities',
+    rankOf: '#{r} / {t}',
+    searchSuggestTitle: 'Try one of these brands',
+    searchEmpty2: 'No matching brand. Pick a suggested brand to diagnose it.',
+    searchFail: 'Search failed.',
+    retry2: 'Try again',
+    err429: 'Rate limit reached. Retry in {s}s.', err429b: 'Rate limit reached. Please try again shortly.',
+    errTimeout: 'GenRank.com is taking too long (over 25s). Please try again shortly.',
+    errNetwork: 'Network error. Check your connection and try again.',
+    errServerKey: 'The GenRank API key is not configured on the server.',
+    errUpstream: 'GenRank.com API is temporarily unavailable. Please try again shortly.',
+    errGeneric: 'Could not load data.',
+    errHint: 'If this persists, the GenRank.com API limit (30/min) may be reached. Please try again shortly.',
+    loaderSlow: 'Taking longer than usual — GenRank.com API may be slow.',
+    qPageTitle: 'AI question detail', qTopBrands: 'Brands named in this question (last 4 weeks)', qResponses: 'Answers and citations by AI service', qBackHome: 'Back to home',
+    genrankSourceLine: 'Source: GenRank.com · All AI search index, mention and citation data comes from the GenRank.com API v2.',
     rx: {
       gap_question: (p, ctx) => ({
         title: `Total gap on “${p.question}”`,
@@ -648,7 +748,9 @@
     booted: false,
     graph: null,
     trend: null,
-    modalSlug: null
+    modalSlug: null,
+    home: null,
+    questionData: null
   };
 
   function T() { return I18N[state.lang] || I18N.ko; }
@@ -670,18 +772,32 @@
     Object.keys(params || {}).forEach((k) => { const v = params[k]; if (v !== undefined && v !== null && v !== '') p.set(k, v); });
     return p.toString();
   }
-  async function api(name, params) {
+  async function api(name, params, opts) {
     const qs = qsOf(params);
     const key = name + '?' + qs;
+    if (window.__SSR__ && Object.prototype.hasOwnProperty.call(window.__SSR__, key)) {
+      return JSON.parse(JSON.stringify(window.__SSR__[key]));
+    }
     if (window.__SNAPSHOT__ && Object.prototype.hasOwnProperty.call(window.__SNAPSHOT__, key)) {
       return JSON.parse(JSON.stringify(window.__SNAPSHOT__[key]));
     }
     if (window.__SNAPSHOT_MODE__) {
       const err = new Error('Snapshot data missing: ' + key); err.status = 503; err.code = 'SNAPSHOT_MISSING'; throw err;
     }
+    const timeoutMs = (opts && opts.timeoutMs) || 25000;
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
     let res;
-    try { res = await fetch('/api/' + name + '?' + qs, { headers: { Accept: 'application/json' } }); }
-    catch (e) { const err = new Error(T().errorTitle); err.status = 0; err.code = 'NETWORK'; throw err; }
+    try {
+      res = await fetch('/api/' + name + '?' + qs, { headers: { Accept: 'application/json' }, signal: ctrl ? ctrl.signal : undefined });
+    } catch (e) {
+      if (timer) clearTimeout(timer);
+      const aborted = e && (e.name === 'AbortError' || e.code === 20);
+      const err = new Error(aborted ? T().errTimeout : T().errNetwork);
+      err.status = aborted ? 408 : 0; err.code = aborted ? 'TIMEOUT' : 'NETWORK';
+      throw err;
+    }
+    if (timer) clearTimeout(timer);
     let body = null;
     try { body = await res.json(); } catch (e) { /* ignore */ }
     if (!res.ok) {
@@ -689,6 +805,18 @@
       err.status = res.status; err.code = body && body.code; err.retry_after = body && body.retry_after; throw err;
     }
     return body;
+  }
+
+  function errorMessage(err) {
+    const t0 = T();
+    const status = err && err.status;
+    const code = err && err.code;
+    if (status === 429) return (err.retry_after ? t0.err429.replace('{s}', err.retry_after) : t0.err429b);
+    if (status === 408 || code === 'TIMEOUT') return t0.errTimeout;
+    if (status === 0 || code === 'NETWORK') return t0.errNetwork;
+    if (code === 'SERVER_KEY_MISSING') return t0.errServerKey;
+    if (status === 502 || status === 503 || status === 504) return t0.errUpstream + (err && err.message ? ' (' + err.message + ')' : '');
+    return (err && err.message) || t0.errGeneric;
   }
 
   // ------------------------------------------------------------------ toast / loader
@@ -701,28 +829,50 @@
 
   function showLoader() {
     const app = $('#app');
-    app.innerHTML = `<div class="loader"><div class="spinner"></div><h2>${esc(t('loadingTitle'))}</h2><p class="loader-hint">${esc(t('loadingHint'))}</p><ol class="loader-steps" id="loader-steps">${[1, 2, 3, 4].map((i) => `<li class="${i === 1 ? 'on' : ''}"><span class="bullet"></span>${esc(t('loading' + i))}</li>`).join('')}</ol></div>`;
+    app.innerHTML = `<div class="loader"><div class="spinner"></div><h2>${esc(t('loadingTitle'))}</h2><p class="loader-hint">${esc(t('loadingHint'))}</p><ol class="loader-steps" id="loader-steps">${[1, 2, 3, 4].map((i) => `<li class="${i === 1 ? 'on' : ''}"><span class="bullet"></span>${esc(t('loading' + i))}</li>`).join('')}</ol><div class="loader-slow" id="loader-slow" hidden><p>${esc(t('loaderSlow'))}</p><button type="button" class="btn btn-ghost btn-sm" data-action="retry">${esc(t('retry'))}</button></div></div>`;
     clearInterval(state.loaderTimer);
     let i = 1;
+    const started = Date.now();
     state.loaderTimer = setInterval(() => {
       const items = $$('#loader-steps li'); if (!items.length) { clearInterval(state.loaderTimer); return; }
       i = Math.min(i + 1, items.length);
       items.forEach((li, idx) => li.classList.toggle('on', idx < i));
+      if (Date.now() - started > 12000) { const slow = $('#loader-slow'); if (slow) slow.hidden = false; }
     }, 650);
   }
   function stopLoader() { clearInterval(state.loaderTimer); state.loaderTimer = null; }
 
   function renderError(err) {
     stopLoader();
-    let msg = (err && err.message) || '';
-    if (err && err.status === 429) msg = (state.lang === 'ko' ? '요청 한도를 초과했습니다. ' : 'Rate limit reached. ') + (err.retry_after ? (state.lang === 'ko' ? `${err.retry_after}초 후 다시 시도해 주세요.` : `Retry in ${err.retry_after}s.`) : msg);
-    $('#app').innerHTML = `<div class="error-box"><div class="err-icon">${icon('alert', 'ic-20')}</div><h2>${esc(t('errorTitle'))}</h2><p>${esc(msg)} ${err && err.code ? `<span class="chip">${esc(err.code)}</span>` : ''}</p><div class="error-actions"><button class="btn btn-primary" data-action="retry">${icon('bolt')}${esc(t('retry'))}</button><button class="btn btn-ghost" data-action="home">${esc(t('backHome'))}</button></div></div>`;
+    const msg = errorMessage(err);
+    const status = err && err.status;
+    const hint = (status === 429 || status === 502 || status === 503 || status === 504 || status === 408 || status === 0 || (err && err.code === 'TIMEOUT')) ? T().errHint : '';
+    $('#app').innerHTML = `<div class="error-box"><div class="err-icon">${icon('alert', 'ic-20')}</div><h2>${esc(t('errorTitle'))}</h2><p>${esc(msg)} ${err && err.code ? `<span class="chip">${esc(err.code)}</span>` : ''}</p>${hint ? `<p class="answers-line">${esc(hint)}</p>` : ''}<div class="error-actions"><button class="btn btn-primary" data-action="retry">${icon('bolt')}${esc(t('retry'))}</button><button class="btn btn-ghost" data-action="home">${esc(t('backHome'))}</button></div></div>`;
   }
 
   // ------------------------------------------------------------------ header/footer lang
+  function setMeta(opts) {
+    if (!opts) return;
+    if (opts.title) document.title = opts.title;
+    const setAttr = (sel, attr, val) => { const el = document.querySelector(sel); if (el && val != null) el.setAttribute(attr, val); };
+    if (opts.description) {
+      setAttr('meta[name="description"]', 'content', opts.description);
+      setAttr('meta[property="og:description"]', 'content', opts.description);
+      setAttr('meta[name="twitter:description"]', 'content', opts.description);
+    }
+    if (opts.title) {
+      setAttr('meta[property="og:title"]', 'content', opts.title);
+      setAttr('meta[name="twitter:title"]', 'content', opts.title);
+    }
+    if (opts.canonical) {
+      setAttr('link[rel="canonical"]', 'href', opts.canonical);
+      setAttr('meta[property="og:url"]', 'content', opts.canonical);
+    }
+  }
+  const siteOrigin = () => (location.origin && location.origin.startsWith('http') ? location.origin : 'https://brandlens-jeongje0927.vercel.app');
+
   function applyChrome() {
     document.documentElement.lang = state.lang;
-    document.title = t('homeTitle');
     const sub = $('#brand-sub'); if (sub) sub.textContent = t('brandSub');
     const sb = $('#source-badge'); if (sb) sb.textContent = t('source');
     const ko = $('#lang-ko'), en = $('#lang-en');
@@ -736,41 +886,52 @@
 
   function setLang(lang) {
     state.lang = LANGS.includes(lang) ? lang : 'ko';
+    state.home = null;
     try { localStorage.setItem('bl_lang', state.lang); } catch (e) { /* ignore */ }
     applyChrome();
   }
   const LANGS = ['ko', 'en'];
 
   // ------------------------------------------------------------------ router
-  function buildQS(params) {
-    const p = new URLSearchParams();
-    if (params.lang && params.lang !== 'ko') p.set('lang', params.lang);
-    if (params.brand) p.set('brand', params.brand);
-    if (params.cat) p.set('cat', params.cat);
-    if (params.comp) p.set('comp', params.comp);
-    if (params.openq) p.set('openq', params.openq);
-    return p.toString();
+  function buildUrl(params) {
+    const p = params || {};
+    const query = new URLSearchParams();
+    let path = '/';
+    if (p.qslug) path = '/question/' + encodeURIComponent(p.qslug);
+    else if (p.page === 'regions') path = '/regions';
+    else if (p.brand) {
+      path = '/brand/' + encodeURIComponent(p.brand);
+      if (p.cat) query.set('cat', p.cat);
+    } else if (p.cat && p.page !== 'brand') {
+      path = '/category/' + encodeURIComponent(p.cat);
+    }
+    if (p.lang && p.lang !== 'ko') query.set('lang', p.lang);
+    if (p.comp) query.set('comp', p.comp);
+    if (p.openq) query.set('openq', p.openq);
+    const qs = query.toString();
+    return path + (qs ? '?' + qs : '');
   }
   function pushUrl(params, replace) {
-    const qs = buildQS(params);
-    const url = location.pathname + (qs ? '?' + qs : '');
+    const url = buildUrl(params);
     try { history[replace ? 'replaceState' : 'pushState'](null, '', url); } catch (e) { /* ignore */ }
   }
   function go(params) {
     closeModal(true);
-    pushUrl({ lang: state.lang, brand: params.brand, cat: params.cat, comp: params.comp, openq: params.openq }, false);
+    pushUrl(Object.assign({ lang: state.lang }, params), false);
     route();
   }
 
   function parseLoc() {
     const p = new URLSearchParams(location.search);
-    return {
-      brand: p.get('brand') || null,
-      cat: p.get('cat') || null,
-      comp: p.get('comp') || null,
-      openq: p.get('openq') || null,
-      lang: p.get('lang') || null
-    };
+    const path = location.pathname.replace(/\/+$/, '') || '/';
+    let page = 'home', brand = null, cat = null, qslug = null, m;
+    if ((m = path.match(/^\/brand\/(.+)$/))) { page = 'brand'; brand = decodeURIComponent(m[1]); cat = p.get('cat') || null; }
+    else if ((m = path.match(/^\/category\/(.+)$/))) { page = 'category'; cat = decodeURIComponent(m[1]); }
+    else if ((m = path.match(/^\/question\/(.+)$/))) { page = 'question'; qslug = decodeURIComponent(m[1]); }
+    else if (path === '/regions') { page = 'regions'; brand = p.get('brand') || null; }
+    else if (p.get('brand')) { page = 'brand'; brand = p.get('brand'); cat = p.get('cat') || null; }
+    else if (p.get('cat')) { page = 'category'; cat = p.get('cat'); }
+    return { page, brand, cat, comp: p.get('comp') || null, openq: p.get('openq') || null, lang: p.get('lang') || null, qslug };
   }
 
   async function route() {
@@ -778,8 +939,10 @@
     const q = parseLoc();
     if (q.lang && LANGS.includes(q.lang)) setLang(q.lang);
     applyChrome();
-    if (q.brand) { await loadDiagnosis(q.brand, q.cat, q.comp, q.openq); }
-    else if (q.cat) { await loadCategory(q.cat); }
+    if (q.page === 'brand' && q.brand) { await loadDiagnosis(q.brand, q.cat, q.comp, q.openq); }
+    else if (q.page === 'category' && q.cat) { await loadCategory(q.cat); }
+    else if (q.page === 'question' && q.qslug) { await loadQuestionPage(q.qslug); }
+    else if (q.page === 'regions') { await renderRegionsPage(q.brand); }
     else { state.view = 'home'; await renderHome(); }
     window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
   }
@@ -793,9 +956,21 @@
     let timer = null, seq = 0, items = [], active = -1, lastFocus = false;
 
     function close() { drop.classList.add('hidden'); drop.innerHTML = ''; active = -1; items = []; }
-    function renderList(list) {
+    function fallbackSuggested() {
+      const pr = state.presets && state.presets[state.lang];
+      const out = [];
+      if (pr && pr.presets) pr.presets.forEach((p) => { (p.leaders || []).slice(0, 1).forEach((l) => out.push({ slug: l.slug, name: l.name, category_key: p.key, category_name: p.name })); });
+      return out;
+    }
+    function renderList(list, suggested, errMsg) {
       items = list; active = -1;
-      if (!list.length) { drop.innerHTML = `<div class="suggest-empty">${esc(t('searchEmpty'))}</div>`; drop.classList.remove('hidden'); return; }
+      if (!list.length) {
+        const sugLen = (suggested && suggested.length) ? suggested.length : 0;
+        const list2 = sugLen ? suggested : fallbackSuggested();
+        const sugg = list2.map((s) => `<button type="button" class="sug" data-action="diagnose-brand" data-slug="${esc(s.slug)}" data-cat="${esc(s.category_key || '')}">${icon('plus')}${esc(s.name)}${s.category_name ? ` <small>· ${esc(s.category_name)}</small>` : ''}</button>`).join('');
+        drop.innerHTML = `<div class="suggest-empty">${esc(errMsg || t('searchEmpty2'))}</div>${sugg ? `<div class="suggest-title">${esc(t('searchSuggestTitle'))}</div><div class="suggest-chips">${sugg}</div>` : ''}`;
+        drop.classList.remove('hidden'); return;
+      }
       drop.innerHTML = list.map((e, i) => {
         const cats = (e.categories || []).slice(0, 2).map((c) => c.name).filter(Boolean).join(' · ');
         const inc = e.score_summary && e.score_summary.inclusion_rate_4w;
@@ -809,11 +984,11 @@
         const data = await api('search', { q, language: state.lang, limit: 8 });
         if (my !== seq) return;
         // 스냅샷 모드에서 해당 질의 데이터가 없으면 빈 목록으로 처리
-        renderList(data.entities || []);
+        renderList(data.entities || [], data.suggested || []);
       } catch (e) {
         if (my !== seq) return;
         if (e && e.code === 'SNAPSHOT_MISSING') { renderList([]); return; }
-        drop.innerHTML = `<div class="suggest-empty">${esc(e.message || '')}</div>`; drop.classList.remove('hidden');
+        renderList([], [], errorMessage(e));
       }
     }
     input.addEventListener('input', () => {
@@ -840,9 +1015,105 @@
   }
 
   // ------------------------------------------------------------------ home view
-  async function renderHome() {
+  function weekBadgeText(wk) {
+    if (!wk) return '';
+    const prefix = state.lang === 'ko' ? '측정 주: ' : 'Week: ';
+    return prefix + (wk.label_full || wk.label || '');
+  }
+  function updateWeekBadge(wk) {
+    const el = $('#top-week-badge');
+    if (el && wk) el.innerHTML = `<span class="wb-dot"></span>${esc(weekBadgeText(wk))}`;
+  }
+  function verdictChip(v) {
+    return `<span class="verdict v-${esc(v)}">${esc(t('verdict_' + v))}</span>`;
+  }
+  function externalLink(url, label) {
+    if (!url) return '';
+    return `<a class="ext-link" href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`;
+  }
+  function personaHtml(up) {
+    if (!up || !up.line) return '';
+    return `<div class="persona-box">
+      <p class="persona-line">${icon('clock')}<span>${esc(up.line)}</span></p>
+      <dl class="persona-grid">
+        <div><dt>${esc(t('personaWho'))}</dt><dd>${esc(up.who || '')}</dd></div>
+        <div><dt>${esc(t('personaWhen'))}</dt><dd>${esc(up.when || '')}</dd></div>
+        <div><dt>${esc(t('personaBefore'))}</dt><dd>${esc(up.before || '')}</dd></div>
+        <div><dt>${esc(t('personaAfter'))}</dt><dd><b>${esc(up.after || '')}</b></dd></div>
+      </dl>
+    </div>`;
+  }
+
+  function briefingHtml(home) {
+    const d = home && home.diagnosis;
+    if (!d) return `<div class="callout warn">${esc(t('errGeneric'))}${home && home.error ? ' — ' + esc(home.error) : ''}</div>`;
+    const b = d.brand || {}, c = d.category || {}, sc = d.score || {}, inc = d.inclusion || {};
+    const rg = d.regions_gap || {};
+    const wl = d.workflow_links || {};
+    const vc = d.verdict_counts || {};
+    const vcTxt = ['gap', 'behind', 'parity', 'lead', 'dominant', 'open'].filter((k) => vc[k]).map((k) => `${t('verdict_' + k)} ${vc[k]}`).join(' · ');
+    const qRows = (d.losses || []).concat(d.wins || []).slice(0, 6).map((q) => `<div class="ssr-q-row">
+        ${verdictChip(q.verdict)}
+        <span class="ssr-q-text"><a href="/question/${encodeURIComponent(q.slug)}">${esc(q.text)}</a> <a class="ext-mini" href="${esc(safeUrl(q.genrank_url))}" target="_blank" rel="noopener noreferrer">GenRank ↗</a></span>
+        <span class="ssr-q-num"><b>${esc(state.lang === 'ko' ? '우리 ' : 'us ')}${esc(pct(q.ours, 1))}</b> vs ${esc(q.rival_name || '—')} ${esc(q.rival_inclusion != null ? pct(q.rival_inclusion, 1) : '—')}</span>
+      </div>`).join('');
+    const gaps = (d.source_gaps || []).map((g) => `<li><b>${esc(g.domain)}</b> <span class="badge-type">${esc(typeLabel(g.type))}</span> — ${esc(t('srcResponses', { n: nfmt(g.responses) }))} · ${esc(t('srcQuestions', { n: nfmt(g.questions) }))}${g.rivals && g.rivals.length ? ` · ${esc(t('briefRivals'))}: ${esc(g.rivals.map((r) => `${r.name} ${r.answers}`).join(', '))}` : ''}</li>`).join('');
+    const plan = (d.weekly_plan || []).map((p) => `<li class="ssr-plan-item"><span class="plan-day">${esc(p.day)} ${esc(p.date_label)} ${esc(p.start)}</span><span class="rx-pri">P${esc(p.priority)}</span>
+        <div class="plan-body"><b>${esc(p.title)}</b><div class="plan-action">${esc(p.action)}</div>${p.evidence && p.evidence.length ? `<div class="plan-ev">${esc(t('rxEvidence'))}: ${esc(p.evidence.join(' · '))}</div>` : ''}</div></li>`).join('');
+    let regionHtml = '';
+    if (rg.available) {
+      const rows = (rg.regions || []).slice(0, 6).map((r) => `<tr><td class="heat-name">${esc(r.name)}</td><td><span class="chip">${esc(pct(r.rate_4w, 1))}</span></td><td class="${r.delta_pp > 0 ? 'delta-up' : 'delta-down'}">${esc((r.delta_pp > 0 ? '+' : '') + r.delta_pp + '%p')}</td><td>${esc(pct(r.week_rate, 1))}</td><td>${r.rank_in_region ? esc(t('rankOf', { r: r.rank_in_region, t: r.total_ranked })) : '—'}</td><td>${esc((r.top_entities && r.top_entities[0] && r.top_entities[0].name) || '—')}</td><td><a class="ext-mini" href="${esc(safeUrl(r.genrank_url))}" target="_blank" rel="noopener noreferrer">↗</a></td></tr>`).join('');
+      regionHtml = `<div class="panel-title">${esc(t('regionTitle'))}</div><p class="answers-line">${esc(rg.summary || '')}</p>
+        <div class="heat-scroll"><table class="heat"><thead><tr><th>${esc(t('regionCol'))}</th><th>${esc(t('regionOurRate'))}</th><th>${esc(t('regionDelta'))}</th><th>${esc(t('regionWeek'))}</th><th>${esc(t('regionRank'))}</th><th>${esc(t('regionTop'))}</th><th>GenRank.com</th></tr></thead><tbody>${rows}</tbody></table></div>
+        ${rg.priority_regions && rg.priority_regions.length ? `<p class="callout warn"><b>${esc(t('regionPriority'))}:</b> ${esc(rg.priority_regions.map((x) => x.name).join(', '))}</p>` : ''}
+        <p class="answers-line"><a href="/regions?brand=${encodeURIComponent(b.slug || '')}">${esc(t('regionOpen'))} →</a></p>`;
+    }
+    return `
+      ${personaHtml(home.user_problem)}
+      <article class="card section-body ssr-diag briefing-card">
+        <div class="briefing-head">
+          <div class="brand-identity">
+            <div class="brand-avatar" aria-hidden="true">${esc(initials(b.name))}</div>
+            <div style="min-width:0">
+              <div class="brand-type">${esc(t('briefingTitle'))} · ${esc(d.week_label_full || d.week_label || '')}</div>
+              <h3 class="brand-name">${esc(b.name)}</h3>
+              <div class="badge-row">
+                <a class="chip chip--amber" href="${esc(safeUrl(c.genrank_url))}" target="_blank" rel="noopener noreferrer">${esc(c.name)} ${esc(c.rank)}위 / ${esc(nfmt(c.total))} · GenRank.com ↗</a>
+                <span class="chip week-chip">${esc(t('weekChipPrefix'))} ${esc(d.week_label_full || d.week_label || '')}</span>
+                <a class="chip chip--outline" href="/category/${encodeURIComponent(c.key || '')}">${esc(t('catExplore'))}</a>
+              </div>
+            </div>
+          </div>
+          <a class="btn btn-primary" href="/brand/${encodeURIComponent(b.slug || '')}">${esc(t('briefingOpen', { brand: b.name }))} ${icon('arrowRight')}</a>
+        </div>
+        <div class="ssr-kpis">
+          <div class="kpi-card"><div class="kpi-label">${esc(t('scoreTitle'))}</div><div class="kpi-value">${esc(sc.value != null ? Number(sc.value).toFixed(1) : '—')} <small>${esc(sc.grade || '')}</small></div><div class="kpi-sub">${esc(state.lang === 'ko' ? '업계 순위 50% + 점유율 30% + 질문 커버리지 20% · 자체 합성 지표' : 'standing 50% + share 30% + coverage 20% · own composite metric')}</div></div>
+          <div class="kpi-card"><div class="kpi-label">${esc(t('kpiInclusion'))}</div><div class="kpi-value">${esc(pct(inc.rate, 1))}</div><div class="kpi-sub">${esc(t('kpiInclusionSub', { mentions: nfmt(inc.mentions), trials: nfmt(inc.trials) }))}</div></div>
+          <div class="kpi-card"><div class="kpi-label">${esc(t('kpiRank'))}</div><div class="kpi-value">${esc(c.rank != null ? c.rank : '—')}<small>/ ${esc(nfmt(c.total))}</small></div><div class="kpi-sub">${esc(c.name)}</div></div>
+          <div class="kpi-card"><div class="kpi-label">${esc(t('sumBattle'))}</div><div class="kpi-value">${esc(d.questions_total || 0)}<small>${esc(state.lang === 'ko' ? '개 질문' : ' questions')}</small></div><div class="kpi-sub">${esc(vcTxt)}</div></div>
+        </div>
+        <div class="panel-title">${esc(t('battleTitle'))}</div>
+        <div class="ssr-q-list">${qRows}</div>
+        <div class="split-2" style="margin-top:16px">
+          <div><div class="panel-title">${esc(t('srcGapTitle'))}</div><ul class="ssr-gap-list">${gaps || `<li>${esc(t('srcNoGap'))}</li>`}</ul></div>
+          <div><div class="panel-title">${esc(t('calTitle'))}</div><p class="answers-line">${esc(t('calSub'))}</p>
+            <div class="ssr-actions"><a class="btn btn-primary btn-sm" href="${esc(safeHref(wl.calendar_ics))}">📅 ${esc(t('calBtn'))}</a>
+            <a class="btn btn-ghost btn-sm" href="${esc(safeHref(wl.brief_md))}">📄 ${esc(t('briefDownload'))}</a></div></div>
+        </div>
+        <div class="panel-title" style="margin-top:18px">${esc(state.lang === 'ko' ? '이번 주 실행 플랜 (화~금)' : 'This week\'s execution plan (Tue–Fri)')}</div>
+        <ol class="ssr-plan">${plan}</ol>
+        <div style="margin-top:18px">${regionHtml}</div>
+        <p class="ssr-source">${esc(t('genrankSourceLine'))} ${externalLink(b.genrank_url, t('genrankSee'))}</p>
+      </article>`;
+  }
+
+  async function renderHome(force) {
     stopLoader();
+    state.view = 'home'; state.brand = null; state.cat = null; state.data = null;
     const app = $('#app');
+    const ssrHome = (window.__SSR__ && window.__SSR__.home) || null;
+    if (!state.home && ssrHome && ssrHome.language === state.lang) state.home = ssrHome;
+    const up = (state.home && state.home.user_problem) || {};
     app.innerHTML = `
       <section class="hero">
         <div class="hero-inner">
@@ -850,6 +1121,7 @@
             <span class="hero-eyebrow"><span class="pulse"></span>${esc(t('heroEyebrow'))}</span>
             <h1 class="hero-title">${t('heroTitle')}</h1>
             <p class="hero-sub">${esc(t('heroSub'))}</p>
+            ${up.who ? `<div class="hero-persona"><span>👤 ${esc(up.who)}</span><span>🕘 ${esc(up.when)}</span><span>⏱ ${esc(state.lang === 'ko' ? '2시간 → 30초 주간 실행 브리핑' : '2 hours → 30-second briefing')}</span></div>` : ''}
             <div class="search-wrap" id="home-search">
               <div class="search-box">
                 ${icon('search', 'ic-20')}
@@ -867,21 +1139,23 @@
           <div class="hero-art" aria-hidden="true">${heroArt()}</div>
         </div>
       </section>
-
+      <section class="home-section container">
+        ${up.line ? `<div class="persona-banner"><span class="pulse"></span><b>${esc(up.who || '')}</b> — ${esc(up.line)}</div>` : ''}
+        <div class="block-head"><div><h2 class="block-title">${esc(t('briefingTitle'))}</h2><p class="block-sub">${esc(t('briefingSub'))}</p></div></div>
+        <div id="briefing-body"><div class="card" style="padding:20px;color:var(--muted)"><div class="spinner sm" style="display:inline-block;vertical-align:middle;margin-right:8px"></div>${esc(t('loadingTitle'))}</div></div>
+      </section>
       <section class="home-section container">
         <div class="block-head">
           <div><h2 class="block-title">${esc(t('presetsTitle'))}</h2><p class="block-sub">${esc(t('presetsSub'))}</p></div>
         </div>
         <div class="preset-grid" id="preset-grid"><div class="card" style="padding:20px;color:var(--muted);grid-column:1/-1">${esc(t('presetsLoading'))}</div></div>
       </section>
-
       <section class="home-section tight container">
         <div class="block-head"><div><h2 class="block-title">${esc(t('stepsTitle'))}</h2></div></div>
         <div class="steps-grid">
           ${[1, 2, 3].map((i) => `<div class="step-card" data-step="${i}"><h3>${esc(t('step' + i + 'Title'))}</h3><p>${esc(t('step' + i + 'Desc'))}</p></div>`).join('')}
         </div>
       </section>
-
       <section class="container">
         <div class="home-cta">
           <div><h2>${esc(t('homeCtaTitle'))}</h2><p>${esc(t('homeCtaSub'))}</p></div>
@@ -902,6 +1176,22 @@
     $('#home-search-btn').addEventListener('click', submit);
     $('#cta-search').addEventListener('click', () => { input.focus(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
 
+    // 이번 주 브리핑 (서버 SSR 데이터가 있으면 바로 렌더)
+    const briefing = async () => {
+      const body = $('#briefing-body'); if (!body) return;
+      try {
+        let home = state.home;
+        if (!home || force) { home = await api('home', { language: state.lang }); state.home = home; }
+        if (home && home.week_info) updateWeekBadge(home.week_info);
+        const el = $('#briefing-body'); if (!el) return;
+        el.innerHTML = briefingHtml(home);
+      } catch (e) {
+        const el = $('#briefing-body'); if (!el) return;
+        el.innerHTML = `<div class="error-box"><div class="err-icon">${icon('alert', 'ic-20')}</div><h3>${esc(t('errorTitle'))}</h3><p>${esc(errorMessage(e))}</p><p class="answers-line">${esc(t('errHint'))}</p><div class="error-actions"><button class="btn btn-primary" data-action="retry">${icon('bolt')}${esc(t('retry'))}</button></div></div>`;
+      }
+    };
+    briefing();
+
     // presets
     try {
       let data = state.presets[state.lang];
@@ -915,8 +1205,8 @@
       grid.innerHTML = presets.map((p) => {
         const leaders = (p.leaders || []).slice(0, 3);
         return `<article class="preset-card">
-          <div class="preset-cat"><h3>${esc(p.name)}</h3><small>${esc(t('presetBrands', { n: nfmt(p.brands), q: nfmt(p.questions) }))}</small></div>
-          <div class="preset-leaders">${leaders.map((l, i) => `<button type="button" class="preset-brand ${i === 0 ? 'top' : ''}" data-action="diagnose-brand" data-slug="${esc(l.slug)}" data-cat="${esc(p.key)}" title="${esc(l.name)}">${i === 0 ? icon('trophy') : ''}${esc(l.name)}</button>`).join('')}</div>
+          <div class="preset-cat"><h3><a href="/category/${encodeURIComponent(p.key)}">${esc(p.name)}</a></h3><small>${esc(t('presetBrands', { n: nfmt(p.brands), q: nfmt(p.questions) }))} · ${externalLink(p.genrank_url, 'GenRank.com')}</small></div>
+          <div class="preset-leaders">${leaders.map((l) => `<button type="button" class="preset-brand ${leaders[0] === l ? 'top' : ''}" data-action="diagnose-brand" data-slug="${esc(l.slug)}" data-cat="${esc(p.key)}" title="${esc(l.name)}">${leaders[0] === l ? icon('trophy') : ''}${esc(l.name)}</button>`).join('')}</div>
           <div class="preset-actions">
             <button type="button" class="btn btn-primary" data-action="diagnose-brand" data-slug="${esc(p.brand.slug)}" data-cat="${esc(p.key)}">${esc(t('presetDiagnose', { brand: p.brand.name }))}</button>
             <button type="button" class="btn btn-ghost" data-action="category" data-key="${esc(p.key)}">${esc(t('presetCategory'))}</button>
@@ -924,7 +1214,7 @@
         </article>`;
       }).join('');
     } catch (e) {
-      const grid = $('#preset-grid'); if (grid) grid.innerHTML = `<div class="card" style="padding:20px;color:var(--muted);grid-column:1/-1">${esc(t('presetsFail'))} ${esc(e.message || '')}</div>`;
+      const grid = $('#preset-grid'); if (grid) grid.innerHTML = `<div class="card" style="padding:20px;color:var(--muted);grid-column:1/-1">${esc(t('presetsFail'))} ${esc(errorMessage(e))}</div>`;
     }
   }
 
@@ -975,6 +1265,15 @@
       stopLoader();
       state.data = d;
       state.comps = (d.competitors || []).map((c) => c.slug);
+      updateWeekBadge(d.week_info);
+      const ss0 = d.brand.score_summary || {};
+      setMeta({
+        title: state.lang === 'ko'
+          ? `${d.brand.name} AI 검색 진단 — BrandLens 지수 ${Number(d.score.value).toFixed(1)} ${d.score.grade} · ${d.primary_category.name} ${d.primary_category.rank}위/${nfmt(d.primary_category.total)} | BrandLens`
+          : `${d.brand.name} AI search diagnosis — BrandLens score ${Number(d.score.value).toFixed(1)} ${d.score.grade} | BrandLens`,
+        description: `${d.week_label || ''} GenRank.com 데이터로 ${d.brand.name}의 AI 답변 노출률 ${pct(ss0.inclusion_rate_4w, 1)}, ${d.primary_category.name} ${d.primary_category.rank}위/${nfmt(d.primary_category.total)}, 질문별 승패·빠진 출처 도메인·지역 온도차·주간 실행 캘린더.`,
+        canonical: `${siteOrigin()}/brand/${encodeURIComponent(d.brand.slug || brand)}`
+      });
       renderDiagnosis();
       if (openq) openQuestion(openq);
       loadNetwork();
@@ -985,10 +1284,6 @@
       }
       renderError(e);
     }
-  }
-
-  function verdictChip(v) {
-    return `<span class="verdict v-${esc(v)}">${esc(t('verdict_' + v))}</span>`;
   }
 
   function renderDiagnosis() {
@@ -1024,6 +1319,7 @@
     $('#app').innerHTML = `
     <div class="diag-wrap">
       <div class="container">
+        ${d.user_problem && d.user_problem.line ? `<div class="persona-banner"><span class="pulse"></span><b>${esc(d.user_problem.who || '')}</b> — ${esc(d.user_problem.line)}</div>` : ''}
         <nav class="breadcrumb" aria-label="breadcrumb">
           <button type="button" class="link" data-action="home">${esc(t('bcHome'))}</button><span class="sep">/</span>
           <button type="button" class="link" data-action="category" data-key="${esc(pc.key)}">${esc(catName)}</button><span class="sep">/</span>
@@ -1035,17 +1331,17 @@
             <div class="brand-avatar" aria-hidden="true">${esc(initials(b.name))}</div>
             <div style="min-width:0">
               <h1 class="brand-name">${esc(b.name)}</h1>
-              <div class="brand-type">${esc(b.type || '')}</div>
+              <div class="brand-type">${esc(b.type || '')} ${b.genrank_url ? `· <a class="ext-mini" href="${esc(safeUrl(b.genrank_url))}" target="_blank" rel="noopener noreferrer">${esc(t('genrankBrand'))} ↗</a>` : ''}</div>
               ${b.description ? `<p class="brand-desc">${esc(b.description)}</p>` : ''}
               <div class="badge-row">
-                <span class="chip chip--amber">${icon('trophy')} ${esc(catName)} ${esc(pc.rank != null ? pc.rank : '—')}위 / ${esc(nfmt(total))}</span>
-                <span class="chip">${icon('clock')} ${esc(t('weekOf', { date: weekFmt(d.week_start) }))}</span>
+                <a class="chip chip--amber" href="${esc(safeUrl(pc.genrank_url || '#'))}" target="_blank" rel="noopener noreferrer" title="${esc(t('genrankCat'))}">${icon('trophy')} ${esc(catName)} ${esc(pc.rank != null ? pc.rank : '—')}위 / ${esc(nfmt(total))} · GenRank.com ↗</a>
+                <span class="chip week-chip">${icon('clock')} ${esc(t('weekChipPrefix'))} ${esc((d.week_info && d.week_info.label_full) || d.week_label_full || t('weekOf', { date: weekFmt(d.week_start) }))}</span>
                 <span class="chip chip--outline">${esc(t('methodology', { v: d.methodology_version || '—' }))}</span>
                 ${(b.aliases || []).slice(0, 3).map((a) => `<span class="chip chip--outline">${esc(a)}</span>`).join('')}
               </div>
               <div class="brand-meta">
                 <span>${icon('shield')}${esc(t('dataBy', { ver: d.api_version || '2' }))}</span>
-                ${(d.categories_ranked || []).filter((c) => c.key !== pc.key).slice(0, 3).map((c) => `<button type="button" class="link" style="background:none;border:0;padding:0;font-size:12px;color:var(--muted);cursor:pointer" data-action="switch-cat" data-key="${esc(c.key)}">${esc(c.name)} ${esc(c.rank)}위</button>`).join('')}
+                ${(d.categories_ranked || []).filter((c) => c.key !== pc.key).slice(0, 3).map((c) => `<a class="link" style="font-size:12px;color:var(--muted)" href="${esc(safeUrl(c.genrank_url || '#'))}" target="_blank" rel="noopener noreferrer" title="${esc(t('genrankCat'))}">${esc(c.name)} ${esc(c.rank)}위 ↗</a>`).join('')}
               </div>
             </div>
           </div>
@@ -1162,6 +1458,20 @@
           <div class="rx-grid" id="rx-grid">${prescriptionHtml(d)}</div>
         </section>
 
+        <section class="section" id="sec-workflow">
+          <div class="section-head">
+            <div>
+              <div class="section-title"><span class="num">08</span>${esc(t('wfTitle'))}</div>
+              <p class="section-sub">${esc(t('wfSub'))}</p>
+            </div>
+          </div>
+          <div class="wf-grid">
+            ${calendarHtml(d)}
+            ${briefHtml(d)}
+          </div>
+          <div class="card section-body" id="region-card" style="margin-top:16px">${regionGapHtml(d.regions_gap, d)}</div>
+        </section>
+
         <section class="section no-print">
           <div class="card export-card">
             <div><h3>${esc(t('exportTitle'))}</h3><p>${esc(t('exportSub'))}</p></div>
@@ -1178,11 +1488,78 @@
     bindDiagnosisEvents();
   }
 
+  // ------------------------------------------------------------------ 월요 실행 워크플로우 컴포넌트
+  function calendarHtml(d) {
+    const plan = d.weekly_plan || [];
+    const wl = d.workflow_links || {};
+    const items = plan.map((p) => `<li class="ssr-plan-item">
+        <span class="plan-day">${esc(p.day)} ${esc(p.date_label)} ${esc(p.start)}</span>
+        <span class="rx-pri">P${esc(p.priority)}</span>
+        <div class="plan-body"><b>${esc(p.title)}</b><div class="plan-action">${esc(p.action)}</div>
+        ${p.evidence && p.evidence.length ? `<div class="plan-ev">${esc(t('rxEvidence'))}: ${esc(p.evidence.join(' · '))}</div>` : ''}
+        <div class="plan-links">${p.site_link ? `<a href="${esc(p.site_link)}">${esc(t('detailBtn'))}</a>` : ''}${p.genrank_url ? `${p.site_link ? ' · ' : ''}<a href="${esc(safeUrl(p.genrank_url))}" target="_blank" rel="noopener noreferrer">GenRank.com ↗</a>` : ''}</div>
+        </div></li>`).join('');
+    return `<div class="card section-body wf-card" id="wf-calendar">
+      <div class="panel-title">${icon('clock')} ${esc(t('calTitle'))}</div>
+      <p class="answers-line">${esc(t('calSub'))}</p>
+      <div class="ssr-actions"><a class="btn btn-primary" href="${esc(safeHref(wl.calendar_ics))}">📅 ${esc(t('calBtn'))}</a></div>
+      ${plan.length ? `<ol class="ssr-plan">${items}</ol>` : `<p class="callout muted">${esc(t('rxEmpty'))}</p>`}
+    </div>`;
+  }
+
+  function briefHtml(d) {
+    const br = d.brief || {};
+    const wl = d.workflow_links || {};
+    const chs = (br.channels || []).map((ch) => `<div class="ssr-brief-card">
+        <div class="gdomain">${esc(ch.domain)} <span class="badge-type">${esc(ch.type_label || typeLabel(ch.type))}</span></div>
+        <div class="gmeta">${esc(t('briefFormat'))}: ${esc(ch.format || '')}</div>
+        <div class="gmeta">${esc(t('briefWhat'))}: ${esc(ch.what || '')}</div>
+        ${ch.rival_text ? `<div class="grivals">${esc(t('briefRivals'))}: ${esc(ch.rival_text)}</div>` : ''}
+        ${(ch.headlines || []).slice(0, 2).map((h) => `<div class="gmeta">💡 ${esc(h)}</div>`).join('')}
+        <div class="gmeta"><small>${esc(t('briefMust'))}: ${esc((ch.must_include || []).join(' / '))}</small></div>
+        <div class="gmeta"><small>${esc(t('briefChecklist'))}: ${esc((ch.checklist || []).join(' → '))}</small></div>
+        ${ch.genrank_url ? `<div class="gmeta"><a class="ext-mini" href="${esc(safeUrl(ch.genrank_url))}" target="_blank" rel="noopener noreferrer">${esc(t('genrankQ'))} ↗</a></div>` : ''}
+      </div>`).join('');
+    const losing = (br.losing_questions || []).map((q) => `<li><b>${esc(q.text)}</b> — ${esc(state.lang === 'ko' ? '우리 ' : 'us ')}${esc(pct(q.ours, 1))} vs ${esc(q.rival_name || '—')} ${esc(pct(q.rival, 1))} <a class="ext-mini" href="${esc(safeUrl(q.genrank_url))}" target="_blank" rel="noopener noreferrer">GenRank ↗</a></li>`).join('');
+    return `<div class="card section-body wf-card" id="wf-brief">
+      <div class="panel-title">${icon('doc')} ${esc(t('briefTitle2'))}</div>
+      <p class="answers-line">${esc(t('briefSub'))}</p>
+      <div class="ssr-actions">
+        <button type="button" class="btn btn-primary" data-action="copy-brief">${icon('copy')}${esc(t('briefCopy'))}</button>
+        <a class="btn btn-ghost" href="${esc(safeHref(wl.brief_md))}">📄 ${esc(t('briefDownload'))}</a>
+      </div>
+      <div class="ssr-brief-grid">${chs || `<p class="callout muted">${esc(t('rxEmpty'))}</p>`}</div>
+      ${losing ? `<div class="panel-title" style="margin-top:14px">${esc(t('briefLosing'))}</div><ul class="ssr-gap-list">${losing}</ul>` : ''}
+    </div>`;
+  }
+
+  function regionGapHtml(rg) {
+    if (!rg || !rg.available) {
+      return `<div class="panel-title">${icon('globe')} ${esc(t('regionTitle'))}</div><p class="callout muted">${esc((rg && rg.reason) || t('regionUnavailable'))}</p>`;
+    }
+    const rows = (rg.regions || []).map((r) => `<tr>
+        <td class="heat-name">${esc(r.name)}</td>
+        <td><span class="chip">${esc(pct(r.rate_4w, 1))}</span> <small class="cnt">${esc(nfmt(r.mentions_4w))}/${esc(nfmt(r.trials_4w))}</small></td>
+        <td class="${r.delta_pp > 0 ? 'delta-up' : 'delta-down'}">${esc((r.delta_pp > 0 ? '+' : '') + r.delta_pp + '%p')}</td>
+        <td>${esc(pct(r.week_rate, 1))}</td>
+        <td>${r.rank_in_region ? esc(t('rankOf', { r: r.rank_in_region, t: r.total_ranked })) : '—'}</td>
+        <td>${esc((r.top_entities && r.top_entities[0] && r.top_entities[0].name) || '—')}</td>
+        <td><a class="ext-mini" href="${esc(safeUrl(r.genrank_url))}" target="_blank" rel="noopener noreferrer" title="${esc(t('genrankQ'))}">${esc(t('genrankSee'))} ↗</a></td></tr>`).join('');
+    return `<div class="panel-title">${icon('globe')} ${esc(t('regionTitle'))} <small>${esc((rg.category || {}).name || '')}</small></div>
+      <p class="answers-line">${esc(t('regionSub'))}</p>
+      <p class="callout warn"><b>${esc(rg.summary || '')}</b></p>
+      <div class="heat-scroll"><table class="heat"><thead><tr><th>${esc(t('regionCol'))}</th><th>${esc(t('regionOurRate'))}</th><th>${esc(t('regionDelta'))}</th><th>${esc(t('regionWeek'))}</th><th>${esc(t('regionRank'))}</th><th>${esc(t('regionTop'))}</th><th>GenRank.com</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="split-2" style="margin-top:12px">
+        <div>${(rg.priority_regions || []).length ? `<div class="panel-title">${esc(t('regionPriority'))}</div><ul class="ssr-gap-list">${rg.priority_regions.map((x) => `<li><b>${esc(x.name)}</b> — ${esc(pct(x.rate_4w, 1))} (${esc(x.delta_pp > 0 ? '+' : '')}${esc(x.delta_pp)}%p) · Top: ${esc((x.top_entities || []).slice(0, 2).map((z) => z.name).join(', '))} · <a class="ext-mini" href="${esc(safeUrl(x.genrank_url))}" target="_blank" rel="noopener noreferrer">GenRank ↗</a></li>`).join('')}</ul>` : ''}</div>
+        <div>${(rg.strong_regions || []).length ? `<div class="panel-title">${esc(t('regionStrong'))}</div><ul class="ssr-gap-list">${rg.strong_regions.map((x) => `<li><b>${esc(x.name)}</b> — ${esc(pct(x.rate_4w, 1))} · ${esc(t('regionWeek'))} ${esc(pct(x.week_rate, 1))} · <a class="ext-mini" href="${esc(safeUrl(x.genrank_url))}" target="_blank" rel="noopener noreferrer">GenRank ↗</a></li>`).join('')}</ul>` : ''}</div>
+      </div>`;
+  }
+
   // ------------------------------------------------------------------ competitors
   function competitorsHtml(d) {
     const b = d.brand, comps = d.competitors || [];
-    const bRow = { id: b.id, slug: b.slug, name: b.name, isBrand: true, score_summary: b.score_summary, rank: d.primary_category.rank, prev: d.primary_category.previous_rank, questions: b.score_summary.questions, brandlens: d.score, type: b.type };
-    const rows = [bRow].concat(comps.map((c) => ({ id: c.id, slug: c.slug, name: c.name, isBrand: false, score_summary: c.score_summary, rank: c.rank_in_category, prev: c.previous_rank, questions: c.questions_count, brandlens: c.brandlens, type: c.type })));
+    const bRow = { id: b.id, slug: b.slug, name: b.name, isBrand: true, score_summary: b.score_summary, rank: d.primary_category.rank, prev: d.primary_category.previous_rank, questions: b.score_summary.questions, brandlens: d.score, type: b.type, genrank_url: b.genrank_url };
+    const rows = [bRow].concat(comps.map((c) => ({ id: c.id, slug: c.slug, name: c.name, isBrand: false, score_summary: c.score_summary, rank: c.rank_in_category, prev: c.previous_rank, questions: c.questions_count, brandlens: c.brandlens, type: c.type, genrank_url: c.genrank_url })));
 
     const maxInc = Math.max(0.0001, ...rows.map((r) => (r.score_summary && r.score_summary.inclusion_rate_4w) || 0));
 
@@ -1201,7 +1578,7 @@
       let delta = '';
       if (r.prev && r.rank) { const dl = r.prev - r.rank; if (dl > 0) delta = `<span class="kpi-delta up">▲${dl}</span>`; else if (dl < 0) delta = `<span class="kpi-delta down">▼${-dl}</span>`; }
       return `<tr class="${r.isBrand ? 'cmp-row-brand' : ''}">
-        <td><div class="cmp-name"><span class="dot" style="background:${color}"></span><div>${esc(r.name)}${r.isBrand ? `<small>${esc(t('cmpOurs'))}</small>` : (r.type ? `<small>${esc(r.type)}</small>` : '')}</div></div></td>
+        <td><div class="cmp-name"><span class="dot" style="background:${color}"></span><div>${esc(r.name)}${r.isBrand ? `<small>${esc(t('cmpOurs'))}</small>` : (r.type ? `<small>${esc(r.type)}</small>` : '')}${r.genrank_url ? ` <a class="ext-mini" href="${esc(safeUrl(r.genrank_url))}" target="_blank" rel="noopener noreferrer">GenRank ↗</a>` : ''}</div></div></td>
         <td><span class="cmp-num">${rankCell}</span> ${delta}</td>
         <td class="cmp-bar-cell"><div class="cmp-num">${esc(pct(inc, 1))}</div><div class="cmp-bar"><i style="width:${(inc / maxInc) * 100}%;background:${color}"></i></div></td>
         <td><span class="cmp-num">${esc(nfmt(ss.mentions_4w))}</span> <span style="color:var(--muted);font-size:12px">/ ${esc(nfmt(ss.trials_4w))}</span></td>
@@ -1274,6 +1651,7 @@
       renderDiagnosis();
       window.scrollTo(0, y);
       loadNetwork(true);
+      loadTrend(true);
     } catch (e) {
       showCompBusy(false);
       showToast(t('addCompError') + ' ' + (e.message || ''));
@@ -1318,7 +1696,7 @@
       if (q.intent) metaBits.push(t('intent_' + q.intent) !== 'intent_' + q.intent ? t('intent_' + q.intent) : q.intent);
       if (q.weeks_measured != null) metaBits.push(t('weeksN', { n: q.weeks_measured }));
       if (q.status === 'retired') metaBits.push(t('statusRetired'));
-      return `<button type="button" class="q-row" data-action="question" data-slug="${esc(q.slug)}">
+      return `<div class="q-row" role="button" tabindex="0" data-action="question" data-slug="${esc(q.slug)}">
         <span class="q-verdict">${verdictChip(q.verdict)}</span>
         <span class="q-text">${esc(q.text)}<small>${esc(metaBits.join(' · '))}</small></span>
         <span class="q-side ${isWin ? 'is-winner' : isLose ? 'is-loser' : ''}">
@@ -1329,8 +1707,9 @@
           <span class="q-side-label"><span>${rival ? esc(rival.name) : esc(t('colRival'))}</span><b>${rival ? esc(pct(rival.inclusion, 1)) + (rival.mean_rank != null ? ` · ${esc(t('meanRank', { r: rival.mean_rank }))}` : '') : esc(t('neverMentioned'))}</b></span>
           <span class="q-bar rival"><i style="width:${rival ? (rival.inclusion / max) * 100 : 0}%;background:${rival ? compColor(rival.id) : '#cbd5e1'}"></i></span>
         </span>
+        <a class="q-ext ext-mini" href="${esc(safeUrl(q.genrank_url))}" target="_blank" rel="noopener noreferrer" title="${esc(t('genrankQ'))}">GenRank ↗</a>
         <span class="q-detail-btn btn btn-xs btn-ghost">${icon('arrowRight')}</span>
-      </button>`;
+      </div>`;
     }).join('');
 
     return `<div class="filter-row">${filterHtml}</div><div class="q-list">${rows}</div><p class="q-footnote">${esc(t('battleFootnote'))}</p>`;
@@ -1816,6 +2195,8 @@
       bits.push(`<span class="chip ${q.question.status === 'retired' ? 'chip--outline' : 'chip--emerald'}">${esc(q.question.status === 'retired' ? t('statusRetired') : t('statusActive'))}</span>`);
       bits.push(`<span class="chip chip--outline">${icon('clock')} ${esc(t('weekOf', { date: weekFmt(q.week_start) }))}</span>`);
       if (q.methodology_version) bits.push(`<span class="chip chip--outline">${esc(t('methodology', { v: q.methodology_version }))}</span>`);
+      if (q.question && q.question.genrank_url) bits.push(`<a class="chip chip--amber" href="${esc(safeUrl(q.question.genrank_url))}" target="_blank" rel="noopener noreferrer">${esc(t('genrankQ'))} ↗</a>`);
+      if (q.question && q.question.page_url) bits.push(`<a class="chip chip--outline" href="/question/${encodeURIComponent(q.question.slug)}">${esc(t('detailBtn'))} →</a>`);
       const meta = wrapHead.querySelector('.meta'); if (meta) meta.innerHTML = bits.join('');
     }
 
@@ -1906,6 +2287,13 @@
       stopLoader();
       state.catData = data;
       state.graph = data.graph || null;
+      updateWeekBadge(data.week_info);
+      const cname = data.category_name || (data.category && (state.lang === 'ko' ? data.category.name_ko : data.category.name_en)) || key;
+      setMeta({
+        title: state.lang === 'ko' ? `${cname} AI 추천 순위·질문 — 카테고리 인사이트 | BrandLens (GenRank.com 데이터)` : `${cname} AI recommendation ranking & questions | BrandLens`,
+        description: `${data.week_label || ''} GenRank.com 데이터 기준 ${cname} 카테고리 인기 브랜드, 질문 목록, AI 서비스별 점유 히트맵과 인용 도메인.`,
+        canonical: `${siteOrigin()}/category/${encodeURIComponent(key)}`
+      });
       renderCategory(data);
     } catch (e) {
       renderError(e);
@@ -1936,6 +2324,7 @@
         <td>${esc(intent)}</td>
         <td><span class="cmp-num">${q.rank && q.rank.score != null ? Number(q.rank.score).toFixed(1) : '—'}</span></td>
         <td>${q.weeks_measured != null ? esc(t('weeksN', { n: q.weeks_measured })) : '—'}</td>
+        <td><a class="ext-mini" href="${esc(safeUrl(q.genrank_url || '#'))}" target="_blank" rel="noopener noreferrer" title="${esc(t('genrankQ'))}">GenRank ↗</a></td>
       </tr>`;
     }).join('');
 
@@ -1952,8 +2341,9 @@
               <span class="chip chip--amber">${icon('quote')} ${esc(t('catQuestions', { n: nfmt(c.questions) }))}</span>
               <span class="chip">${icon('users')} ${esc(t('catBrands', { n: nfmt(c.brands) }))}</span>
               <span class="chip chip--outline">${icon('chart')} ${esc(t('catWeeks', { n: roll.weeks_measured != null ? roll.weeks_measured : '—' }))}</span>
-              <span class="chip chip--outline">${icon('clock')} ${esc(t('catLatest', { week: weekFmt(roll.latest_week || cd.week_start) }))}</span>
+              <span class="chip week-chip">${icon('clock')} ${esc(t('weekChipPrefix'))} ${esc(cd.week_label_full || t('catLatest', { week: weekFmt(roll.latest_week || cd.week_start) }))}</span>
               <span class="chip chip--outline">${esc(t('methodology', { v: roll.methodology_version || cd.methodology_version || '—' }))}</span>
+              <a class="chip chip--outline" href="${esc(safeUrl(cd.genrank_url || '#'))}" target="_blank" rel="noopener noreferrer">${esc(t('genrankCat'))} ↗</a>
             </div>
           </div>
         </div>
@@ -1965,7 +2355,7 @@
           ${leaders.map((l, i) => `<div class="podium-card">
             <div class="podium-rank">${state.lang === 'ko' ? (i + 1) + '위' : '#' + (i + 1)}</div>
             <div class="podium-name">${esc(l.name)}</div>
-            <div class="podium-score">${esc(t('catScoreCol'))} ${l.score != null ? Number(l.score).toFixed(1) : '—'}</div>
+            <div class="podium-score">${esc(t('catScoreCol'))} ${l.score != null ? Number(l.score).toFixed(1) : '—'}${l.genrank_url ? ` · <a class="ext-mini" href="${esc(safeUrl(l.genrank_url))}" target="_blank" rel="noopener noreferrer">GenRank ↗</a>` : ''}</div>
             <button type="button" class="btn btn-primary btn-sm" data-action="diagnose-brand" data-slug="${esc(l.slug)}" data-cat="${esc(c.key)}">${esc(t('catDiagnose'))} ${icon('arrowRight')}</button>
           </div>`).join('')}
         </div>
@@ -1998,13 +2388,106 @@
         <div class="section-head"><div><div class="section-title"><span class="num">05</span>${esc(t('catQuestionsTitle'))}</div><p class="section-sub">${esc(t('catQuestionsSub'))}</p></div></div>
         <div class="card section-body" style="overflow-x:auto">
           <table class="cq-table" style="min-width:640px">
-            <thead><tr><th>${esc(t('catQText'))}</th><th>${esc(t('catQStatus'))}</th><th>${esc(t('catQIntent'))}</th><th>${esc(t('catQScore'))}</th><th>${esc(t('modalSummaryWeek'))}</th></tr></thead>
+            <thead><tr><th>${esc(t('catQText'))}</th><th>${esc(t('catQStatus'))}</th><th>${esc(t('catQIntent'))}</th><th>${esc(t('catQScore'))}</th><th>${esc(t('modalSummaryWeek'))}</th><th>GenRank.com</th></tr></thead>
             <tbody>${qrows}</tbody>
           </table>
         </div>
       </section>
     </div></div>`;
     bindGraphEvents();
+  }
+
+  // ------------------------------------------------------------------ 질문 단독 페이지 / 지역 페이지
+  async function loadQuestionPage(slug) {
+    state.view = 'question'; state.questionData = null; state.data = null;
+    showLoader();
+    try {
+      const qd = await api('question', { slug, language: state.lang });
+      stopLoader();
+      state.questionData = qd;
+      updateWeekBadge({ label_full: (qd.week_label || '') + (state.lang === 'ko' ? ' · 완료' : ' · completed') });
+      const qtext = (qd.question && qd.question.text) || slug;
+      setMeta({
+        title: state.lang === 'ko' ? `‘${qtext}’ AI 답변 분석 — 등장 브랜드·인용 출처 | BrandLens (GenRank.com)` : `“${qtext}” AI answer analysis | BrandLens`,
+        description: `${qd.week_label || ''} GenRank.com 데이터: 6개 AI 서비스 답변에서 이 질문에 등장한 브랜드와 인용 출처.`,
+        canonical: `${siteOrigin()}/question/${encodeURIComponent(slug)}`
+      });
+      renderQuestionPage(qd);
+    } catch (e) { renderError(e); }
+  }
+
+  function renderQuestionPage(qd) {
+    const q = qd.question || {};
+    const qtext = q.text || q.slug;
+    const top = qd.top_entities || [];
+    const models = {}; (qd.models || []).forEach((m) => { models[m.model_id] = m; });
+    const topRows = top.map((te, i) => `<tr>
+        <td>${i + 1}</td>
+        <td><a class="cq-text" href="/brand/${encodeURIComponent(te.slug || te.id)}">${esc(te.name)}</a></td>
+        <td><span class="chip">${esc(pct(te.inclusion, 1))}</span></td>
+        <td>${esc(nfmt(te.mentions))}/${esc(nfmt(te.trials))}</td>
+        <td>${te.mean_rank != null ? esc(te.mean_rank) : '—'}</td>
+        <td><a class="ext-mini" href="${esc(safeUrl(te.genrank_url))}" target="_blank" rel="noopener noreferrer">${esc(t('genrankSee'))} ↗</a></td></tr>`).join('');
+    const cards = (qd.responses || []).map((r) => {
+      const m = models[r.model_id] || { name: r.model_id };
+      const status = r.status || 'ok';
+      const ents = (r.entities || []).slice(0, 10).map((e) => `<span class="ent-pill"><span class="rk">#${esc(e.rank)}</span>${esc(e.name)}</span>`).join('');
+      const cits = (r.citations || []).filter((c) => c.url).slice(0, 8).map((c) => `<a class="cit-chip" href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener noreferrer" title="${esc(c.title || c.url)}">${esc(c.domain || '')}</a>`).join('');
+      return `<div class="model-card"><div class="model-head"><span class="model-name">${esc(m.name)}</span><span class="model-provider">${esc(m.provider || '')}</span><span class="model-status ${esc(status)}">${esc(status === 'ok' ? t('modalStatusOk') : status === 'empty' ? t('modalStatusEmpty') : t('modalStatusFailed'))}</span></div>
+        <div class="model-body">${ents ? `<div class="ent-row">${ents}</div>` : ''}${cits ? `<div class="cit-row"><span style="font-size:11px;color:var(--muted);font-weight:700;align-self:center">${esc(t('modalCitations'))}</span>${cits}</div>` : `<div class="answers-line">${esc(t('modalNoCitations'))}</div>`}
+        ${r.response_text ? `<details class="raw"><summary>${esc(t('modalRaw'))}</summary><div class="resp-text">${esc(r.response_text)}</div></details>` : ''}</div></div>`;
+    }).join('');
+    $('#app').innerHTML = `<div class="diag-wrap"><div class="container">
+      <nav class="breadcrumb"><button type="button" class="link" data-action="home">${esc(t('bcHome'))}</button><span class="sep">/</span>${(q.categories || [])[0] ? `<button type="button" class="link" data-action="category" data-key="${esc(q.categories[0])}">${esc(q.categories[0])}</button><span class="sep">/</span>` : ''}<span class="here">${esc(qtext)}</span></nav>
+      <div class="card diag-head" style="grid-template-columns:1fr"><div class="brand-identity" style="align-items:flex-start">
+        <div class="brand-avatar" aria-hidden="true">?</div>
+        <div style="min-width:0">
+          <div class="brand-type">${esc(t('qPageTitle'))} · ${esc(qd.week_label || '')} · ${esc(t('methodology', { v: qd.methodology_version || '—' }))}</div>
+          <h1 class="brand-name" style="font-size:26px">${esc(qtext)}</h1>
+          <div class="badge-row">
+            <span class="chip ${q.status === 'active' ? 'chip--emerald' : 'chip--outline'}">${esc(q.status === 'active' ? t('statusActive') : t('statusRetired'))}</span>
+            ${q.intent ? `<span class="chip">${esc(t('intent_' + q.intent) !== 'intent_' + q.intent ? t('intent_' + q.intent) : q.intent)}</span>` : ''}
+            ${(q.categories || []).slice(0, 3).map((ck) => `<button type="button" class="chip chip--outline" data-action="category" data-key="${esc(ck)}">${esc(ck)}</button>`).join('')}
+            <a class="chip chip--amber" href="${esc(safeUrl(q.genrank_url || '#'))}" target="_blank" rel="noopener noreferrer">${esc(t('genrankQ'))} ↗</a>
+          </div>
+        </div></div></div>
+      <section class="section"><div class="section-head"><div><div class="section-title">${esc(t('qTopBrands'))}</div></div></div>
+        <div class="card section-body" style="overflow-x:auto"><table class="cq-table" style="min-width:640px"><thead><tr><th>${esc(t('modalRankLabel'))}</th><th>${esc(t('cmpColBrand'))}</th><th>${esc(t('cmpColInclusion'))}</th><th>${esc(t('cmpColMentions'))}</th><th>${state.lang === 'ko' ? '평균 순위' : 'Mean rank'}</th><th>GenRank.com</th></tr></thead><tbody>${topRows}</tbody></table></div></section>
+      <section class="section"><div class="section-head"><div><div class="section-title">${esc(t('qResponses'))}</div></div></div><div class="card section-body">${cards || `<p class="callout muted">${esc(t('modalNone'))}</p>`}</div></section>
+      <p class="ssr-source">${esc(t('genrankSourceLine'))}</p>
+    </div></div>`;
+  }
+
+  async function renderRegionsPage(brand) {
+    state.view = 'regions';
+    showLoader();
+    try {
+      let home = state.home;
+      if (!home) { home = await api('home', { language: state.lang }); state.home = home; }
+      const slug = brand || home.demo_brand;
+      let d = null;
+      if (slug === home.demo_brand && home.diagnosis) d = home.diagnosis;
+      if (!d) { d = await api('diagnosis', { brand: slug, language: state.lang }); }
+      stopLoader();
+      const rg = d.regions_gap || {};
+      const b = d.brand || {};
+      setMeta({
+        title: state.lang === 'ko' ? `지역 상권별 AI 추천 온도차 — ${b.name} ${(rg.category || {}).name || ''} | BrandLens (GenRank.com)` : `Regional AI recommendation gap — ${b.name} | BrandLens`,
+        description: rg.summary || t('regionPageSub'),
+        canonical: `${siteOrigin()}/regions`
+      });
+      updateWeekBadge(home.week_info);
+      $('#app').innerHTML = `<div class="diag-wrap"><div class="container">
+        <nav class="breadcrumb"><button type="button" class="link" data-action="home">${esc(t('bcHome'))}</button><span class="sep">/</span><span class="here">${esc(t('regionPageTitle'))}</span></nav>
+        <div class="card diag-head" style="grid-template-columns:1fr"><div class="brand-identity">
+          <div class="brand-avatar" aria-hidden="true">◎</div>
+          <div style="min-width:0"><h1 class="brand-name">${esc(t('regionPageTitle'))}</h1>
+          <p class="brand-desc">${esc(t('regionPageSub'))}</p>
+          <div class="badge-row"><a class="chip chip--amber" href="/brand/${encodeURIComponent(b.slug || slug)}">${esc(b.name || slug)} ${esc(t('briefingOpen', { brand: '' }).replace(/\s+/g, ' ').trim())} →</a>
+          <a class="chip chip--outline" href="${esc(safeUrl((rg.category || {}).genrank_url || b.genrank_url || '#'))}" target="_blank" rel="noopener noreferrer">${esc(t('genrankCat'))} ↗</a></div></div></div></div>
+        <section class="section"><div class="card section-body">${regionGapHtml(rg)}</div></section>
+        <p class="ssr-source">${esc(t('genrankSourceLine'))}</p></div></div>`;
+    } catch (e) { renderError(e); }
   }
 
   // ------------------------------------------------------------------ export
@@ -2053,7 +2536,7 @@
       if (l === state.lang) return;
       setLang(l);
       const q = parseLoc();
-      pushUrl({ lang: state.lang, brand: q.brand, cat: q.cat, comp: q.comp, openq: null }, true);
+      pushUrl(Object.assign({}, q, { lang: state.lang, openq: null }), true);
       route();
       return;
     }
@@ -2070,11 +2553,16 @@
       if (d && body) body.innerHTML = battlefieldHtml(d);
       return;
     }
-    if (action === 'question') { ev.preventDefault(); const slug = el.getAttribute('data-slug'); if (slug) openQuestion(slug); return; }
+    if (action === 'question') {
+      ev.preventDefault();
+      if (ev.target.closest && ev.target.closest('a[href]')) return;
+      const slug = el.getAttribute('data-slug'); if (slug) openQuestion(slug); return;
+    }
     if (action === 'close-modal') { ev.preventDefault(); closeModal(); return; }
     if (action === 'print') { ev.preventDefault(); window.print(); return; }
     if (action === 'copy-link') { ev.preventDefault(); copyText(location.href.replace(/[?&]openq=[^&]+/, '')); return; }
     if (action === 'copy-summary') { ev.preventDefault(); if (state.data) copyText(buildSummaryText(state.data)); return; }
+    if (action === 'copy-brief') { ev.preventDefault(); const md = state.data && state.data.brief && state.data.brief.markdown; if (md) copyText(md); else showToast(t('rxEmpty')); return; }
   });
 
   document.addEventListener('keydown', (ev) => {

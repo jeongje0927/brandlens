@@ -6,6 +6,21 @@
 
 ---
 
+## 0. 2026-12-21 업그레이드 (v2) — 검색 노출 · SSR · 월요 마케팅 실행 워크플로우
+
+- **검색 노출**: 모든 응답에 `X-Robots-Tag: index, follow`(Flask `after_request` + `vercel.json` `headers`), HTML에 `<meta name="robots" content="index, follow">`, `/robots.txt`, `/sitemap.xml`(브랜드·카테고리·질문 URL 포함), `/og.png`(1200×630 PNG, `tools/make_og.py`로 생성·`public/og.png` 서빙).
+- **개별 주소 + 서버 렌더링(SSR)**: `/`, `/brand/<entity_id>`, `/category/<category_key>`, `/question/<slug>`, `/regions` — 각 경로에서 Flask가 GenRank.com API v2 실제 데이터로 `<title>`, `<meta name="description">`, `og:title/description/image`, `rel="canonical"`, JSON-LD를 동적으로 주입하고, 초기 HTML `<main>`에 실제 진단 결과(BrandLens 지수·카테고리 순위·AI 노출률·질문별 승패·빠진 출처 도메인·주간 실행 플랜·지역 상권 온도차)를 JS 없이 렌더합니다. JS가 로드되면 같은 화면이 인터랙티브 SPA로 이어집니다.
+- **측정 주 명시**: `/runs?language=ko`의 최신 완료 주(예: `2026년 12월 20일 주 · 완료`)를 상단 배지·초기 HTML·진단 페이로드에 표시합니다.
+- **GenRank.com 개별 페이지 연결**: 데이터가 나온 곳마다 실제 GenRank.com 페이지 링크를 답니다 — 브랜드 `https://www.genrank.com/ko-kr/e/{slug}`, 카테고리 `/ko-kr/c/{key}`, 질문 `/ko-kr/q/{slug}`(영어는 `en-us`). 브랜드 헤더·카테고리 배지·질문 행·질문 상세 모달·지역 질문 표에 모두 포함됩니다.
+- **월요 마케팅 실행 워크플로우** (1인·소규모 F&B 브랜드 마케터·대표가 매주 월요일 오전 9시, 주간 마케팅 회의 15분 전에 여는 30초 주간 실행 브리핑):
+  1. **지역 상권별 AI 추천 온도차** — GenRank.com `/regions` + 지역 질문(`{leaf}--{region}`) 배치 결과로 서울·경기·부산 등 13개 지역의 자사 4주 노출률·지역 순위·1위 브랜드·전국 대비 격차를 계산하고 우선 공략 지역을 표시 (`/api/regions?brand=…`, `/regions` 페이지)
+  2. **주간 실행 캘린더(.ics)** — P1·P2·P3 처방전을 이번 주 화~금 일정으로 바로 등록 (`/api/calendar.ics?brand=…`)
+  3. **매체별 PR·콘텐츠 브리프 자동 생성** — 빠진 출처 도메인과 열세 질문의 실제 수치로 채널별 형식·헤드라인·필수 포함 수치·체크리스트 생성, 복사·`.md` 다운로드 (`/api/brief?brand=…&format=md`)
+- **안정성**: 빈 검색 결과에 추천 브랜드 칩, 25초 타임아웃·429/5xx 구체적 안내·재시도 버튼, 업스트림 429 시 만료 캐시로 완만하게 저하(stale-if-error), Vercel CDN `s-maxage=1800` 캐시로 API 한도 보호.
+- **버그 수정**: 경쟁사 추가·제거(`reloadWithComps`) 시 주간 순위 추이(`loadTrend`)도 함께 갱신됩니다.
+
+---
+
 ## 1. 한눈에 보기
 
 | 홈 (검색 + 카테고리 예시) | 진단 대시보드 |
@@ -47,7 +62,8 @@ work_genrank_app/
 ├── api/
 │   └── index.py         # Vercel Python Serverless Function 진입점 (from app import app)
 ├── public/
-│   ├── index.html       # 단일 페이지 셸 (상단바·푸터·모달 루트)
+│   ├── shell.html       # SSR 셸 템플릿 (상단바·푸터·모달 루트, 서버가 title/meta/본문 주입)
+│   ├── og.png           # 1200×630 OG 공유 이미지 (tools/make_og.py 로 생성)
 │   ├── styles.css       # 반응형 디자인 시스템 + 인쇄 스타일 (외부 CDN 없음)
 │   └── app.js           # 바닐라 JS SPA: 라우터·차트(SVG)·네트워크 그래프·처방전·i18n
 ├── requirements.txt     # Flask, requests, gunicorn
@@ -89,6 +105,9 @@ work_genrank_app/
 | `GET /categories/{key}/history` | 주간 순위 추이(12주) |
 | `GET /categories/{key}` | 카테고리 인사이트 헤더·리더·측정 주 |
 | `GET /questions/{slug}/results` | 질문 상세: 서비스별 원답·등장 브랜드·인용 |
+| `GET /questions/results` | 지역 질문 배치 조회(지역 상권 온도차 — 슬러그 50개까지 1회 호출) |
+| `GET /regions` | 지역(시도·시군구) 목록과 (카테고리, 지역) 측정 쌍 |
+| `GET /runs` | 주별 실행 상태 — 최신 완료 측정 주 표시 |
 
 모든 요청에 `Authorization: Bearer $GENRANK_API_KEY`, `language=ko|en`을 붙이고 `meta`의 `methodology_version`·`week_start`를 화면에 표기합니다.
 
@@ -106,6 +125,12 @@ work_genrank_app/
 | `GET /api/trend?category=&entity=&language=` | 주간 순위 추이(지연 로딩) |
 | `GET /api/category?key=&language=` | 카테고리 인사이트 조합 |
 | `GET /api/models?language=` | AI 서비스 패널·가중치 |
+| `GET /api/week?language=` | 최신 완료 측정 주(`/runs?language=ko`) |
+| `GET /api/home?language=` | 홈 주간 브리핑(대표 브랜드 실제 진단 요약) |
+| `GET /api/regions?brand=&language=` | 지역 상권별 AI 추천 온도차 |
+| `GET /api/brief?brand=&language=&format=md` | 매체별 PR·콘텐츠 브리프 (JSON / `.md` 다운로드) |
+| `GET /api/calendar.ics?brand=&language=` | 주간 실행 캘린더(.ics, 이번 주 화~금) |
+| `GET /robots.txt` · `/sitemap.xml` · `/og.png` | 검색 크롤링·공유 메타 |
 
 ---
 
