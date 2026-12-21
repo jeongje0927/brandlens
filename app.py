@@ -81,29 +81,8 @@ def _handle_api_error(err: ApiError):
     return resp
 
 
-def _debug_info():
-    import os as _os
-    return {
-        "request_path": request.path,
-        "script_root": request.script_root,
-        "url_rule": str(request.url_rule),
-        "path_info": request.environ.get("PATH_INFO"),
-        "script_name": request.environ.get("SCRIPT_NAME"),
-        "raw_uri": request.environ.get("RAW_URI"),
-        "request_uri": request.environ.get("REQUEST_URI"),
-        "x_headers": {k: v for k, v in request.headers.items() if k.lower().startswith("x-")},
-        "app_dir": APP_DIR,
-        "app_dir_list": sorted(_os.listdir(APP_DIR))[:30],
-        "public_dir": PUBLIC_DIR,
-        "public_exists": _os.path.isdir(PUBLIC_DIR),
-        "public_files": sorted(_os.listdir(PUBLIC_DIR))[:20] if _os.path.isdir(PUBLIC_DIR) else None,
-    }
-
-
 @app.errorhandler(404)
 def _handle_404(_err):
-    if "__debug" in request.args:
-        return jsonify(_debug_info())
     if request.path.startswith("/api/"):
         return jsonify({"error": "알 수 없는 API 경로입니다.", "code": "NOT_FOUND"}), 404
     return send_from_directory(PUBLIC_DIR, "index.html")
@@ -1213,8 +1192,12 @@ def _dispatch_api(name: str):
 
 @app.route("/api/<name>", methods=["GET"])
 def api_route(name):
-    # Vercel rewrite 가 경로를 보존하지 못하고 /api/index.py 로 넘기는 경우의 방어
+    # Vercel rewrite 는 요청 경로를 함수 경로(/api/index.py)로 바꿔 전달하므로
+    # 원래 엔드포인트 이름은 vercel.json 의 rewrite 가 붙여 주는 __ep 쿼리로 받는다.
     if name in ("index.py", "index"):
+        ep = (request.args.get("__ep") or "").strip()
+        if ep in API_ROUTES:
+            return _dispatch_api(ep)
         return send_from_directory(PUBLIC_DIR, "index.html", max_age=0)
     return _dispatch_api(name)
 
@@ -1231,12 +1214,11 @@ def _serve_public(path: str):
 @app.route("/", defaults={"path": ""}, methods=["GET"])
 @app.route("/<path:path>", methods=["GET"])
 def catch_all(path):
-    if "__debug" in request.args:
-        d = _debug_info()
-        d["path"] = path
-        return jsonify(d)
     # Vercel rewrite 가 경로를 /api/index.py 로 바꿔 전달하는 경우까지 방어
     if path in ("api/index.py", "api/index"):
+        ep = (request.args.get("__ep") or "").strip()
+        if ep in API_ROUTES:
+            return _dispatch_api(ep)
         return send_from_directory(PUBLIC_DIR, "index.html", max_age=0)
     if path.startswith("api/index.py/"):
         rest = path[len("api/index.py/"):].strip("/")
