@@ -2,7 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "api/index.py": {
-      "includeFiles": "public/**",
       "maxDuration": 30
     }
   },
@@ -10,21 +9,57 @@
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "X-Robots-Tag", "value": "index, follow" },
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+        {
+          "key": "X-Robots-Tag",
+          "value": "index, follow"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
       ]
     }
   ],
   "rewrites": [
-    { "source": "/robots.txt", "destination": "/api/index.py?__page=robots" },
-    { "source": "/sitemap.xml", "destination": "/api/index.py?__page=sitemap" },
-    { "source": "/api/:ep", "destination": "/api/index.py?__ep=:ep" },
-    { "source": "/brand/:id", "destination": "/api/index.py?__page=brand&__id=:id" },
-    { "source": "/category/:key", "destination": "/api/index.py?__page=category&__key=:key" },
-    { "source": "/question/:slug", "destination": "/api/index.py?__page=question&__slug=:slug" },
-    { "source": "/regions", "destination": "/api/index.py?__page=regions" },
-    { "source": "/", "destination": "/api/index.py?__page=home" },
-    { "source": "/:path*", "destination": "/api/index.py?__page=home" }
+    {
+      "source": "/robots.txt",
+      "destination": "/api/index.py?__page=robots"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/index.py?__page=sitemap"
+    },
+    {
+      "source": "/api/:ep",
+      "destination": "/api/index.py?__ep=:ep"
+    },
+    {
+      "source": "/brand/:id",
+      "destination": "/api/index.py?__page=brand&__id=:id"
+    },
+    {
+      "source": "/category/:key",
+      "destination": "/api/index.py?__page=category&__key=:key"
+    },
+    {
+      "source": "/question/:slug",
+      "destination": "/api/index.py?__page=question&__slug=:slug"
+    },
+    {
+      "source": "/regions",
+      "destination": "/api/index.py?__page=regions"
+    },
+    {
+      "source": "/",
+      "destination": "/api/index.py?__page=home"
+    },
+    {
+      "source": "/:path*",
+      "destination": "/api/index.py?__page=home"
+    }
   ]
 }

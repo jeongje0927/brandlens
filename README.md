@@ -58,11 +58,10 @@ BrandLens는 카테고리 순위표를 보여주지 않고, **브랜드 하나�
 
 ```
 work_genrank_app/
-├── app.py               # Flask 앱: GenRank.com API v2 서버 전용 프록시 + 진단 계산 + 정적 파일 서빙
+├── app.py               # Flask 앱: GenRank.com API v2 서버 전용 프록시 + 진단 계산 + SSR 페이지(셸 템플릿 SHELL_TEMPLATE 내장) + 정적 파일 서빙
 ├── api/
 │   └── index.py         # Vercel Python Serverless Function 진입점 (from app import app)
 ├── public/
-│   ├── shell.html       # SSR 셸 템플릿 (상단바·푸터·모달 루트, 서버가 title/meta/본문 주입)
 │   ├── og.png           # 1200×630 OG 공유 이미지 (tools/make_og.py 로 생성)
 │   ├── styles.css       # 반응형 디자인 시스템 + 인쇄 스타일 (외부 CDN 없음)
 │   └── app.js           # 바닐라 JS SPA: 라우터·차트(SVG)·네트워크 그래프·처방전·i18n
@@ -163,7 +162,7 @@ set -a; source .env; set +a; python3 app.py
 1. 이 폴더를 GitHub 공개 저장소에 푸시합니다 (`.gitignore`가 `.env`를 제외합니다. 키가 커밋되지 않았는지 꼭 확인하세요).
 2. [Vercel](https://vercel.com/new) → **Import Git Repository** → 저장소 선택.
 3. **Settings → Environment Variables** 에 `GENRANK_API_KEY` 추가 (Production·Preview·Development 모두). 값은 GenRank.com에서 발급받은 키.
-4. Deploy. `vercel.json`이 `/api/:ep` 요청을 `/api/index.py?__ep=:ep`(Flask WSGI)로 rewrite 하고(엔드포인트 이름은 `__ep` 쿼리로 전달), `public/` 정적 파일(`/`, `/styles.css`, `/app.js` 등)은 Vercel이 그대로 서빙합니다.
+4. Deploy. `vercel.json`이 `/api/:ep` → `/api/index.py?__ep=:ep`, `/brand/:id` → `?__page=brand`, `/category/:key` → `?__page=category`, `/question/:slug` → `?__page=question`, `/robots.txt`·`/sitemap.xml` → `?__page=robots|sitemap` 로 rewrite 합니다(Flask가 `__page`로 SSR 페이지 디스패치). `public/` 정적 파일(`/styles.css`, `/app.js`, `/og.png`)은 Vercel 파일시스템이 먼저 서빙합니다. 모든 응답에 `X-Robots-Tag: index, follow` 헤더(`headers`)를 붙입니다.
 5. 배포 후 `https://<프로젝트>.vercel.app/api/health` → `{"ok":true,"api_key_configured":true,...}` 확인.
    - 현재 공개 배포: **https://brandlens-jeongje0927.vercel.app** (예: `/?brand=스타벅스`) — 소스: https://github.com/jeongje0927/brandlens
 
