@@ -51,7 +51,7 @@ work_genrank_app/
 │   ├── styles.css       # 반응형 디자인 시스템 + 인쇄 스타일 (외부 CDN 없음)
 │   └── app.js           # 바닐라 JS SPA: 라우터·차트(SVG)·네트워크 그래프·처방전·i18n
 ├── requirements.txt     # Flask, requests, gunicorn
-├── vercel.json          # Vercel 라우팅(모든 경로 → api/index.py, public/** 포함)
+├── vercel.json          # Vercel 라우팅(/api/:ep → /api/index.py?__ep=:ep rewrite, public/** 포함)
 ├── Procfile             # Render 등 일반 PaaS용 (gunicorn app:app)
 ├── .env.example         # 환경변수 예시 (값 없음)
 ├── .gitignore           # .env, __pycache__, .vercel 등 제외
@@ -138,8 +138,9 @@ set -a; source .env; set +a; python3 app.py
 1. 이 폴더를 GitHub 공개 저장소에 푸시합니다 (`.gitignore`가 `.env`를 제외합니다. 키가 커밋되지 않았는지 꼭 확인하세요).
 2. [Vercel](https://vercel.com/new) → **Import Git Repository** → 저장소 선택.
 3. **Settings → Environment Variables** 에 `GENRANK_API_KEY` 추가 (Production·Preview·Development 모두). 값은 GenRank.com에서 발급받은 키.
-4. Deploy. `vercel.json`이 모든 경로를 `api/index.py`(Flask WSGI)로 라우팅하고 `public/**`를 함수 번들에 포함합니다.
+4. Deploy. `vercel.json`이 `/api/:ep` 요청을 `/api/index.py?__ep=:ep`(Flask WSGI)로 rewrite 하고(엔드포인트 이름은 `__ep` 쿼리로 전달), `public/` 정적 파일(`/`, `/styles.css`, `/app.js` 등)은 Vercel이 그대로 서빙합니다.
 5. 배포 후 `https://<프로젝트>.vercel.app/api/health` → `{"ok":true,"api_key_configured":true,...}` 확인.
+   - 현재 공개 배포: **https://brandlens-jeongje0927.vercel.app** (예: `/?brand=스타벅스`) — 소스: https://github.com/jeongje0927/brandlens
 
 CLI로도 가능:
 
