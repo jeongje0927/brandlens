@@ -28,6 +28,12 @@ from urllib.parse import urlencode
 
 import requests
 
+try:  # 할당량 소진·장애 시 마지막 성공 응답(stale-if-error) 폴백 — 실시간 호출이 성공하면 쓰이지 않는다
+    from snapshot_cache import snapshot_get as _snapshot_get
+except Exception:  # pragma: no cover
+    def _snapshot_get(ckey):
+        return None
+
 
 GENRANK_BASE = os.environ.get("GENRANK_API_BASE", "https://www.genrank.com/api/v2").rstrip("/")
 
@@ -111,6 +117,9 @@ def genrank_get(path: str, params=None, ttl: int | None = None):
     except requests.RequestException as exc:
         if cached:
             return cached["data"]
+        snap = _snapshot_get(ckey)
+        if snap is not None:
+            return snap  # 마지막 성공 스냅샷으로 저하
         raise ApiError(502, "UPSTREAM_UNREACHABLE", f"GenRank.com API에 연결하지 못했습니다 ({type(exc).__name__}).")
 
     if resp.status_code == 304 and cached:
@@ -138,10 +147,18 @@ def genrank_get(path: str, params=None, ttl: int | None = None):
     if resp.status_code in (301, 302):  # 안전장치 (requests가 보통 자동 추적)
         if cached:
             return cached["data"]
-    if resp.status_code in (500, 502, 503, 504) and cached:
-        return cached["data"]  # 마지막 성공 응답으로 완만하게 저하
-    if resp.status_code == 429 and cached:
-        return cached["data"]  # 한도 초과 시 마지막 성공 응답(만료된 캐시라도)으로 저하
+    if resp.status_code in (500, 502, 503, 504):
+        if cached:
+            return cached["data"]  # 마지막 성공 응답으로 완만하게 저하
+        snap = _snapshot_get(ckey)
+        if snap is not None:
+            return snap
+    if resp.status_code == 429:
+        if cached:
+            return cached["data"]  # 한도 초과 시 마지막 성공 응답(만료된 캐시라도)으로 저하
+        snap = _snapshot_get(ckey)
+        if snap is not None:
+            return snap
     if retry is None:
         hdr = resp.headers.get("Retry-After")
         if hdr and hdr.isdigit():

@@ -96,6 +96,7 @@ def genrank_get(path: str, params=None, ttl: int | None = None):        # 81행 
 
 - **3초 초과 지연 배너**: `public/app.js` 앞부분(43행 `api()`, 10~11행 상수)에서 요청 시작 시 `armSlowBanner(key)`로 3초 타이머를 걸고, **3초를 넘기면 상단 `#slow-banner`에 `GenRank API 응답을 불러오는 중입니다 — 서버 캐시 확인 중…`** 진행 단계 배너(① 서버 캐시 확인 → ② GenRank.com API v2 응답 대기 → ③ 배분표 계산)를 표시합니다. 응답이 오면 `settleSlowBanner()`로 자동 숨김. 로딩 화면(`showLoader`)도 3초 후 같은 문구의 `#loader-slow` 안내와 **다시 시도** 버튼을 보여줍니다. 셸 HTML(`shell.html`·`shell_template.py`)에 `#slow-banner` 마크업이 정적으로 들어 있습니다.
 - **타임아웃**: `AbortController` 25초 → `errTimeout` 안내.
+- **할당량 소진·장애 폴백 (stale-if-error)**: `snapshot_cache.py` + `snapshot_data.py` — 실시간 호출이 429(일일 할당량 소진)·5xx·연결 실패를 만나면 같은 캐시 키(path?query)의 **마지막 성공 응답**(측정 주 2026-12-20 완료, 데모 브랜드 스타벅스 ko/en, gzip+base64 67KB)으로 완만하게 저하합니다. 실시간 호출이 200/304로 성공하면 이 스냅샷은 쓰이지 않습니다.
 - **오류·빈 결과·재시도**: 429(`retry_after` 초)·5xx·네트워크·키 누락별 구체 안내 + **다시 시도** 버튼(`renderError`), 빈 검색 결과에는 추천 브랜드 칩, 배분 계산 실패 시 해당 표 안에 오류 + `alloc-retry` 재시도 버튼, 서버 429 시 만료 캐시 저하.
 - **검증**: Playwright로 `/api/allocate` 응답을 4.2초 지연시켜 3.3초 시점에 `#slow-banner`가 `GenRank API 응답을 불러오는 중입니다 — 서버 캐시 확인 중…` 문구로 노출되고 응답 후 숨겨지는 것을 확인했습니다.
 
@@ -129,7 +130,9 @@ Vercel: `main` 브랜치에 push하면 `vercel.json`의 rewrite로 `/api/:ep` �
 ```
 work_genrank_app/
 ├── app.py               # Flask 진입점: 라우팅(API·페이지·정적), 오류 핸들러 — 8.0KB
-├── genrank_api.py       # ★ GenRank.com API v2 클라이언트: genrank_get()(requests.get→GENRANK_BASE), ETag+TTL 캐시, latest_week(/runs) — 8.6KB
+├── genrank_api.py       # ★ GenRank.com API v2 클라이언트: genrank_get()(requests.get→GENRANK_BASE), ETag+TTL 캐시, latest_week(/runs) — 9.2KB
+├── snapshot_cache.py    # 할당량 소진·장애 시 마지막 성공 응답 폴백 로더 (snapshot_get)
+├── snapshot_data.py     # 마지막 성공 응답 스냅샷 데이터 (gzip+base64, 측정 주 2026-12-20 완료 · 스타벅스 ko/en)
 ├── allocator.py         # ★ NEW 예산·지역·매체 배분 시뮬레이터: compute_allocation()·api_allocate() (ROI·지역 우선도·질문 가중치, _split)
 ├── diagnosis.py         # compute_diagnosis()·compute_question()·compute_category()·build_home_payload(), /api/* 핸들러
 ├── scoring.py           # BrandLens 지수(자체 합성)·질문별 승패·빠진 출처·AI 서비스 약점·처방전
@@ -166,6 +169,7 @@ work_genrank_app/
 - `/brand/스타벅스`·`/category/products-food-coffee`·`/question/food-coffee-best-bean-coffee`·`/regions` 200.
 - `/api/allocate` 200(예산·목표별 합계=예산 정확 일치) · `/api/calendar.ics` 200 `text/calendar`(예산·지역 타깃 반영) · `/api/brief?...format=md` 200 `text/markdown`(예산 배분 섹션 포함).
 - Playwright 실브라우저: 홈·브랜드·지역·카테고리·질문 콘솔 오류 0, 예산 50만 원 전환 시 2,000,000→500,000원 재계산, 목표 전환 시 버킷 비중 변경(60/20/20 → 25/60/15 → 30/15/55), 직접 입력 1,234,567원 합계 일치, 모바일 390px 가로 넘침 0, 느린 응답 배너(3.3초) 노출·응답 후 숨김 확인.
+- 업스트림 연결 불가(폴백) 상태에서도 `/` 200(127KB, 지역 13개·69 URL 사이트맵·`/api/allocate`·`.ics`·`.md` 정상) — 스냅샷 폴백 동작 확인.
 - 키 보안: 저장소 전체에서 `grk_` 형태의 키 값 0건. `/api/health`는 키 존재 여부만 boolean으로 반환.
 
 ## 11. 데이터 라이선스 및 고지
