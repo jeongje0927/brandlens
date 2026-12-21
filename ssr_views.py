@@ -324,6 +324,50 @@ _BUCKET_DESC = {
 }
 
 
+def _alloc_findings(a, ko, lang="ko"):
+    """이번 주 데이터에서 바로 읽히는 발견 3가지를 금액·수치 근거와 함께 보여 준다."""
+    brand = (a.get("brand") or {}).get("name") or ""
+    cat = a.get("category") or {}
+    channels = a.get("channels") or []
+    regions = a.get("regions") or []
+    rivals = a.get("rival_questions") or []
+    items = []
+    if channels:
+        c0 = channels[0]
+        if ko:
+            items.append(f'<b>최다 인용 출처 {_e(c0.get("domain"))}</b> — 카테고리 인용 응답 {int(c0.get("citations_responses") or 0)}개·질문 {int(c0.get("citations_questions") or 0)}개인데 '
+                         f'{_e(brand)} 답변 인용은 {int(c0.get("graph_answers") or 0)}회. 이 도메인 탈취가 1순위({_won(int(c0.get("amount_krw") or 0), lang)})입니다.')
+        else:
+            items.append(f'<b>Most-cited source {_e(c0.get("domain"))}</b> — cited in {int(c0.get("citations_responses") or 0)} category answers and {int(c0.get("citations_questions") or 0)} questions, '
+                         f'but {int(c0.get("graph_answers") or 0)} times in {_e(brand)} answers. Capture it first ({_won(int(c0.get("amount_krw") or 0), lang)}).')
+    if regions:
+        r0 = regions[0]
+        nat = round(float(r0.get("rate_4w") or 0) - float(r0.get("delta_pp") or 0), 1)
+        delta = float(r0.get("delta_pp") or 0)
+        rank = cat.get("rank")
+        if ko:
+            rank_txt = f'{_e(cat.get("name"))} {rank}위/{cat.get("total")}' if rank else _e(cat.get("name"))
+            items.append(f'<b>지역 양극화</b> — {_e(brand)}는 {rank_txt}인데 약세 상권 {len(regions)}곳은 4주 노출 0% (전국 {nat:.1f}% 대비 {delta:+.1f}%p). '
+                         f'{_e(r0.get("name"))} 1위는 {_e(r0.get("top_rival") or "—")}.')
+        else:
+            rank_txt = f'#{rank}/{cat.get("total")} in {_e(cat.get("name"))}' if rank else _e(cat.get("name"))
+            items.append(f'<b>Regional split</b> — {_e(brand)} is {rank_txt} but {len(regions)} weak regions sit at 0% for 4 weeks ({delta:+.1f}pp vs national {nat:.1f}%). '
+                         f'#1 in {_e(r0.get("name"))} is {_e(r0.get("top_rival") or "—")}.')
+    if rivals:
+        q0 = rivals[0]
+        if ko:
+            items.append(f'<b>최대 역전 기회</b> — “{_e(q0.get("text"))}” 우리 {_pct(q0.get("ours"), 1)} vs {_e(q0.get("rival_name") or "—")} {_pct(q0.get("rival_inclusion"), 1)} → '
+                         f'{_won(int(q0.get("amount_krw") or 0), lang)} 집행.')
+        else:
+            items.append(f'<b>Biggest overtake chance</b> — “{_e(q0.get("text"))}” us {_pct(q0.get("ours"), 1)} vs {_e(q0.get("rival_name") or "—")} {_pct(q0.get("rival_inclusion"), 1)} → '
+                         f'{_won(int(q0.get("amount_krw") or 0), lang)}.')
+    if not items:
+        return ""
+    head = "이번 주 데이터가 말하는 것 3" if ko else "Three findings from this week&#39;s data"
+    return (f'<div class="alloc-findings" aria-label="{head}"><div class="alloc-findings-head">{head}</div><ul>'
+            + "".join(f"<li>{it}</li>" for it in items) + "</ul></div>")
+
+
 def _alloc_html(alloc, lang="ko", brand_ref="", budget=None, goal=None):
     """예산·지역·매체 배분 시뮬레이터 HTML (SSR 기본 시나리오 + JS가 같은 컨테이너를 실시간 재계산)."""
     if not alloc:
@@ -350,6 +394,7 @@ def _alloc_html(alloc, lang="ko", brand_ref="", budget=None, goal=None):
              f'<span class="alloc-meta">{"측정 주 " if ko else "Week "}{_e(a.get("week_label_full") or a.get("week_label") or "")} · '
              f'{"출처: GenRank.com API v2" if ko else "Source: GenRank.com API v2"}</span></p>')
     h.append('</header>')
+    h.append(_alloc_findings(a, ko, lang))
     # --- 입력기: 주간 예산(프리셋·슬라이더·직접 입력) + 목표
     h.append('<div class="alloc-controls" role="group" aria-label="주간 예산·목표 입력">')
     h.append(f'<div class="alloc-ctrl"><span class="alloc-ctrl-label">{"주간 마케팅 예산 (원)" if ko else "Weekly marketing budget (KRW)"}</span><div class="alloc-presets">')
@@ -476,7 +521,10 @@ def _alloc_html(alloc, lang="ko", brand_ref="", budget=None, goal=None):
     h.append(f'<a class="btn btn-outline" href="/api/brief?brand={quote(str(brand_slug), safe="")}&amp;language={lang}&amp;budget={budget_krw}&amp;goal={_e(goal_id)}&amp;format=md">'
              f'{"매체별 PR·콘텐츠 브리프(.md) — 예산 반영" if ko else "Media & PR brief (.md) — with budget"}</a>')
     h.append(f'<a class="btn btn-text" href="/regions?brand={quote(str(brand_slug), safe="")}">{"지역 상권 전체 표 보기 →" if ko else "All regions →"}</a>')
+    h.append(f'<button type="button" class="btn btn-quiet" data-action="copy-alloc-link" data-brand="{_e(brand_slug)}" data-budget="{budget_krw}" data-goal="{_e(goal_id)}">{"배분표 링크 복사" if ko else "Copy allocation link"}</button>')
+    h.append(f'<button type="button" class="btn btn-quiet" data-action="save-alloc" data-brand="{_e(brand_slug)}" data-budget="{budget_krw}" data-goal="{_e(goal_id)}">{"이 배분 저장" if ko else "Save this allocation"}</button>')
     h.append('</div>')
+    h.append(f'<p class="alloc-sub">{"캘린더(.ics)를 구독하면 매주 월요일 새 측정 주 기준 실행 일정이 자동으로 들어옵니다. 저장한 배분은 이 브라우저에 남아 다음 방문 때 이어서 볼 수 있습니다." if ko else "Subscribe to the .ics calendar to get each Monday&#39;s execution schedule; saved allocations stay in this browser for your next visit."}</p>')
     fm = a.get("formula") or {}
     h.append(f'<p class="alloc-formula"><b>{"계산식" if ko else "Formula"}</b> — '
              f'{"매체 ROI: " if ko else "Media ROI: "}{_e(fm.get("channel_roi") or "")} · '

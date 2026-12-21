@@ -733,3 +733,12 @@ details.raw .resp-text { margin-top: 7px; background: var(--paper); border: 1px 
 .ssr-workflow .ssr-plan-item { background: var(--paper); }
 
 /* ---------- responsive ---------- */
+
+/* 이번 주 데이터 발견 3 (allocator) */
+.alloc-findings { margin: 12px 0 0; border: 1px solid var(--rule); border-left: 3px solid var(--terracotta); background: var(--terracotta-soft, #FBEDE6); padding: 10px 16px 10px 14px; }
+.alloc-findings-head { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--terracotta); font-weight: 700; margin-bottom: 4px; }
+.alloc-findings ul { margin: 0; padding-left: 16px; }
+.alloc-findings li { font-size: 13.5px; line-height: 1.55; color: var(--ink); margin: 2px 0; }
+.alloc-findings li b { font-weight: 800; }
+.btn-quiet { background: transparent; color: var(--ink-2); border: 1px dashed var(--rule-strong); }
+.btn-quiet:hover { border-style: solid; color: var(--ink); }

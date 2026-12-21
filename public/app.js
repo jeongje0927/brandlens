@@ -588,10 +588,45 @@
       <a class="btn btn-primary" href="/api/calendar.ics?brand=${q}&amp;language=${state.lang}&amp;budget=${budget}&amp;goal=${encodeURIComponent(goalId)}">${esc(ko ? '주간 실행 캘린더(.ics) — 배분 예산·지역 타깃 반영' : 'Weekly calendar (.ics) — with budget & regions')}</a>
       <a class="btn btn-outline" href="/api/brief?brand=${q}&amp;language=${state.lang}&amp;budget=${budget}&amp;goal=${encodeURIComponent(goalId)}&amp;format=md">${esc(ko ? '매체별 PR·콘텐츠 브리프(.md) — 예산 반영' : 'Media & PR brief (.md) — with budget')}</a>
       <a class="btn btn-text" href="/regions?brand=${q}">${esc(ko ? '지역 상권 전체 표 보기 →' : 'All regions →')}</a>
-    </div>`;
+      <button type="button" class="btn btn-quiet" data-action="copy-alloc-link" data-brand="${esc(brandSlug)}" data-budget="${budget}" data-goal="${esc(goalId)}">${esc(ko ? '배분표 링크 복사' : 'Copy allocation link')}</button>
+      <button type="button" class="btn btn-quiet" data-action="save-alloc" data-brand="${esc(brandSlug)}" data-budget="${budget}" data-goal="${esc(goalId)}">${esc(ko ? '이 배분 저장' : 'Save this allocation')}</button>
+    </div>
+    <p class="alloc-sub">${esc(ko ? '캘린더(.ics)를 구독하면 매주 월요일 새 측정 주 기준 실행 일정이 자동으로 들어옵니다. 저장한 배분은 이 브라우저에 남아 다음 방문 때 이어서 볼 수 있습니다.' : 'Subscribe to the .ics calendar to get each Monday\'s execution schedule; saved allocations stay in this browser for your next visit.')}</p>`;
     const fm = a.formula || {};
     h += `<p class="alloc-formula"><b>${esc(ko ? '계산식' : 'Formula')}</b> — ${esc(ko ? '매체 ROI: ' : 'Media ROI: ')}${esc(fm.channel_roi || '')} · ${esc(ko ? '지역 우선도: ' : 'Region severity: ')}${esc(fm.region_severity || '')} · ${esc(ko ? '질문 공략: ' : 'Question push: ')}${esc(fm.rival_weight || '')}. ${esc(ko ? '한 항목에 예산의 50%를 넘기지 않습니다. 데이터: ' : 'No single item takes more than 50%. Data: ')}${esc((a.inputs_used || []).join(' · '))} — ${esc(ko ? '출처: GenRank.com API v2' : 'Source: GenRank.com API v2')}</p>`;
     return h;
+  }
+
+  function allocFindingsHtml(a) {
+    const ko = state.lang === 'ko';
+    const brand = (a.brand && a.brand.name) || '';
+    const cat = a.category || {};
+    const channels = a.channels || [], regions = a.regions || [], rivals = a.rival_questions || [];
+    const items = [];
+    if (channels.length) {
+      const c0 = channels[0];
+      items.push(ko
+        ? `<b>최다 인용 출처 ${esc(c0.domain)}</b> — 카테고리 인용 응답 ${Number(c0.citations_responses) || 0}개·질문 ${Number(c0.citations_questions) || 0}개인데 ${esc(brand)} 답변 인용은 ${Number(c0.graph_answers) || 0}회. 이 도메인 탈취가 1순위(${wonFmt(c0.amount_krw)})입니다.`
+        : `<b>Most-cited source ${esc(c0.domain)}</b> — cited in ${Number(c0.citations_responses) || 0} category answers and ${Number(c0.citations_questions) || 0} questions, but ${Number(c0.graph_answers) || 0} times in ${esc(brand)} answers. Capture it first (${wonFmt(c0.amount_krw)}).`);
+    }
+    if (regions.length) {
+      const r0 = regions[0];
+      const nat = (Number(r0.rate_4w) || 0) - (Number(r0.delta_pp) || 0);
+      const delta = Number(r0.delta_pp) || 0;
+      const rankTxt = cat.rank ? (ko ? `${cat.name} ${cat.rank}위/${cat.total}` : `#${cat.rank}/${cat.total} in ${cat.name}`) : (cat.name || '');
+      items.push(ko
+        ? `<b>지역 양극화</b> — ${esc(brand)}는 ${esc(rankTxt)}인데 약세 상권 ${regions.length}곳은 4주 노출 0% (전국 ${nat.toFixed(1)}% 대비 ${delta >= 0 ? '+' : ''}${delta.toFixed(1)}%p). ${esc(r0.name)} 1위는 ${esc(r0.top_rival || '—')}.`
+        : `<b>Regional split</b> — ${esc(brand)} is ${esc(rankTxt)} but ${regions.length} weak regions sit at 0% for 4 weeks (${delta >= 0 ? '+' : ''}${delta.toFixed(1)}pp vs national ${nat.toFixed(1)}%). #1 in ${esc(r0.name)} is ${esc(r0.top_rival || '—')}.`);
+    }
+    if (rivals.length) {
+      const q0 = rivals[0];
+      items.push(ko
+        ? `<b>최대 역전 기회</b> — “${esc(q0.text)}” 우리 ${pct(q0.ours, 1)} vs ${esc(q0.rival_name || '—')} ${pct(q0.rival_inclusion, 1)} → ${wonFmt(q0.amount_krw)} 집행.`
+        : `<b>Biggest overtake chance</b> — “${esc(q0.text)}” us ${pct(q0.ours, 1)} vs ${esc(q0.rival_name || '—')} ${pct(q0.rival_inclusion, 1)} → ${wonFmt(q0.amount_krw)}.`);
+    }
+    if (!items.length) return '';
+    const head = ko ? '이번 주 데이터가 말하는 것 3' : 'Three findings from this week&#39;s data';
+    return `<div class="alloc-findings" aria-label="${esc(head)}"><div class="alloc-findings-head">${esc(head)}</div><ul>${items.map((it) => `<li>${it}</li>`).join('')}</ul></div>`;
   }
 
   function allocatorHtml(a) {
@@ -605,6 +640,7 @@
         <h2 class="alloc-title">${esc((a.brand && a.brand.name) || '')} · ${esc(ko ? '주간 예산' : 'weekly budget')} ${esc(a.budget_label || wonShort(budget))} ${esc(ko ? '배분표' : 'allocation')}</h2>
         <p class="alloc-sub"><b>${esc(ko ? '목표' : 'Goal')}:</b> ${esc(a.goal_label || '')} — ${esc(a.goal_desc || '')} <span class="alloc-meta">${esc(ko ? '측정 주 ' : 'Week ')}${esc(a.week_label_full || a.week_label || '')} · ${esc(ko ? '출처: GenRank.com API v2' : 'Source: GenRank.com API v2')}</span></p>
       </header>
+      ${allocFindingsHtml(a)}
       ${allocControlsHtml(a)}
       <div class="alloc-report" id="allocator-report">${allocReportHtml(a)}</div>
     </section>`;
@@ -2138,6 +2174,24 @@
       const budget = action === 'alloc-budget' ? normBudget(el.getAttribute('data-budget')) : curBudget;
       const goal = action === 'alloc-goal' ? el.getAttribute('data-goal') : curGoal;
       updateAllocation(brandSlug, budget, goal, '#allocator-root');
+      return;
+    }
+    if (action === 'copy-alloc-link') {
+      ev.preventDefault();
+      const brand = el.getAttribute('data-brand') || '';
+      const budget = el.getAttribute('data-budget') || state.allocBudget;
+      const goal = el.getAttribute('data-goal') || state.allocGoal;
+      let url;
+      if (state.view === 'home' || !brand) url = `${location.origin}/?budget=${budget}&goal=${encodeURIComponent(goal)}#allocator`;
+      else url = `${location.origin}/brand/${encodeURIComponent(brand)}?budget=${budget}&goal=${encodeURIComponent(goal)}#allocator`;
+      copyText(url);
+      return;
+    }
+    if (action === 'save-alloc') {
+      ev.preventDefault();
+      const saved = { brand: el.getAttribute('data-brand') || '', budget: Number(el.getAttribute('data-budget')) || state.allocBudget, goal: el.getAttribute('data-goal') || state.allocGoal, ts: Date.now() };
+      try { localStorage.setItem('bl_alloc_saved', JSON.stringify(saved)); } catch (e) { /* ignore */ }
+      showToast(state.lang === 'ko' ? '저장했습니다 — 다음에 홈에서 이어서 볼 수 있습니다' : 'Saved — pick it up on your next visit');
       return;
     }
     if (action === 'alloc-retry') {
