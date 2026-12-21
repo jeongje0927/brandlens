@@ -36,7 +36,10 @@ from genrank_api import (
     ApiError, KST, latest_week,
 )
 from workflow import (
-    DEMO_BRANDS, OG_IMAGE_URL, SITE_BASE, _qpath, _type_label, genrank_entity_url, site_brand_url, site_category_url, site_question_url,
+    DEMO_BRANDS, OG_IMAGE_URL, SITE_BASE, _build_brief, _build_weekly_plan, _qpath, _type_label, genrank_entity_url, site_brand_url, site_category_url, site_question_url,
+)
+from allocator import (
+    DEFAULT_BUDGET, DEFAULT_GOAL, compute_allocation, norm_budget, norm_goal,
 )
 from diagnosis import (
     build_home_payload, compute_category, compute_diagnosis, compute_presets, compute_question,
@@ -189,7 +192,7 @@ def _ssr_diagnosis(d, lang="ko", include_brief=True):
             h.append('<li class="ssr-plan-item">')
             h.append(f'<span class="plan-day">{_e(day)} {_e(dl)} {_e(t.get("start"))}</span>')
             h.append(f'<span class="rx-pri">P{t.get("priority")}</span>')
-            h.append(f'<div class="plan-body"><b>{_e(t.get("title"))}</b><div class="plan-action">{_e(t.get("action"))}</div>')
+            h.append(f'<div class="plan-body"><b>{_e(t.get("title"))}</b>' + (f' <span class="alloc-tag">{"예산 " if ko else "budget "}{_e(t.get("budget_label"))}</span>' if t.get("budget_label") else '') + f'<div class="plan-action">{_e(t.get("action"))}</div>')
             if t.get("evidence"):
                 h.append(f'<div class="plan-ev">{"근거: " if ko else "Evidence: "}{_e(" · ".join(t.get("evidence") or []))}</div>')
             links = []
@@ -205,11 +208,11 @@ def _ssr_diagnosis(d, lang="ko", include_brief=True):
         h.append(f'<p class="answers-line">{"처방 항목이 없습니다." if ko else "No plan items."}</p>')
     h.append('<div class="ssr-actions">')
     if wl.get("calendar_ics"):
-        h.append(f'<a class="btn btn-primary" href="{_e(wl.get("calendar_ics"))}">📅 {"주간 실행 캘린더(.ics) 다운로드" if ko else "Download weekly calendar (.ics)"}</a>')
+        h.append(f'<a class="btn btn-primary" href="{_e(wl.get("calendar_ics"))}">{"주간 실행 캘린더(.ics) 다운로드" if ko else "Download weekly calendar (.ics)"}</a>')
     if wl.get("brief_md"):
-        h.append(f'<a class="btn btn-ghost" href="{_e(wl.get("brief_md"))}">📄 {"실행 브리프(.md) 다운로드" if ko else "Download execution brief (.md)"}</a>')
+        h.append(f'<a class="btn btn-outline" href="{_e(wl.get("brief_md"))}">{"실행 브리프(.md) 다운로드" if ko else "Download execution brief (.md)"}</a>')
     if b.get("page_url"):
-        h.append(f'<a class="btn btn-ghost" href="{_e(b.get("page_url"))}">{"전체 진단 대시보드 열기" if ko else "Open full diagnosis"}</a>')
+        h.append(f'<a class="btn btn-text" href="{_e(b.get("page_url"))}">{"전체 진단 대시보드 열기" if ko else "Open full diagnosis"}</a>')
     h.append('</div></section>')
 
     # --- 지역 상권별 AI 추천 온도차
@@ -251,7 +254,7 @@ def _ssr_diagnosis(d, lang="ko", include_brief=True):
             if ch.get("rival_text"):
                 h.append(f'<div class="grivals">{"경쟁사 인용: " if ko else "Rivals: "}{_e(ch.get("rival_text"))}</div>')
             for hl in (ch.get("headlines") or [])[:2]:
-                h.append(f'<div class="gmeta">💡 {_e(hl)}</div>')
+                h.append(f'<div class="gmeta">{_e(hl)}</div>')
             if ch.get("genrank_url"):
                 h.append(f'<div class="gmeta"><a href="{_e(ch.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">{_e("GenRank.com 원문 질문 보기" if ko else "View source question on GenRank.com")} ↗</a></div>')
             h.append('</div>')
@@ -295,35 +298,252 @@ def _week_inner(wk, lang="ko"):
     return f'<span class="wb-dot"></span>{"측정 주: " if lang == "ko" else "Week: "}{_e(label)}'
 
 
-def _home_ssr_main(lang, home, full_diag, error=None):
+def _won(n, lang="ko"):
+    try:
+        v = int(n)
+    except (TypeError, ValueError):
+        return "—"
+    if lang == "en":
+        return f"₩{v:,}"
+    if v >= 10000 and v % 10000 == 0:
+        return f"{v // 10000:,}만 원"
+    return f"{v:,}원"
+
+
+_BUCKET_DESC = {
+    "ko": {
+        "channels": "AI 답변이 인용하지만 우리 답변엔 없는 도메인에 콘텐츠·제휴를 집행",
+        "regions": "4주 노출률이 0%로 밀린 약세 상권 질문에 로컬 콘텐츠·지도 리뷰를 집행",
+        "rivals": "경쟁사가 앞선 공백·열세 질문을 뒤집는 비교 콘텐츠를 집행",
+    },
+    "en": {
+        "channels": "Content and partnerships on domains AI cites but our answers do not",
+        "regions": "Local content and map reviews for weak high-street questions stuck at 0%",
+        "rivals": "Comparison content to flip gap/behind questions where a rival leads",
+    },
+}
+
+
+def _alloc_html(alloc, lang="ko", brand_ref="", budget=None, goal=None):
+    """예산·지역·매체 배분 시뮬레이터 HTML (SSR 기본 시나리오 + JS가 같은 컨테이너를 실시간 재계산)."""
+    if not alloc:
+        return ""
+    ko = lang != "en"
+    a = alloc
+    budget_krw = int(budget or a.get("budget_krw") or 2000000)
+    goal_id = goal or a.get("goal") or "sources"
+    brand = a.get("brand") or {}
+    brand_slug = brand_ref or brand.get("slug") or ""
+    presets = a.get("budget_presets") or []
+    goals = a.get("goals") or []
+    buckets = [b for b in (a.get("buckets") or []) if (b.get("amount_krw") or 0) > 0 or b.get("active")]
+    channels = a.get("channels") or []
+    regions = a.get("regions") or []
+    rivals = a.get("rival_questions") or []
+    bdesc = _BUCKET_DESC["en" if not ko else "ko"]
+    h = []
+    h.append(f'<section class="alloc" id="allocator" data-brand="{_e(brand_slug)}" data-budget="{budget_krw}" data-goal="{_e(goal_id)}">')
+    h.append('<header class="alloc-head">')
+    h.append('<div class="kicker">ALLOCATOR — WEEKLY MARKETING BUDGET ALLOCATION</div>')
+    h.append(f'<h2 class="alloc-title">{_e(brand.get("name") or "")} · {"주간 예산" if ko else "weekly budget"} {_e(a.get("budget_label") or "")} {"배분표" if ko else "allocation"}</h2>')
+    h.append(f'<p class="alloc-sub"><b>{"목표" if ko else "Goal"}:</b> {_e(a.get("goal_label"))} — {_e(a.get("goal_desc"))} '
+             f'<span class="alloc-meta">{"측정 주 " if ko else "Week "}{_e(a.get("week_label_full") or a.get("week_label") or "")} · '
+             f'{"출처: GenRank.com API v2" if ko else "Source: GenRank.com API v2"}</span></p>')
+    h.append('</header>')
+    # --- 입력기: 주간 예산(프리셋·슬라이더·직접 입력) + 목표
+    h.append('<div class="alloc-controls" role="group" aria-label="주간 예산·목표 입력">')
+    h.append(f'<div class="alloc-ctrl"><span class="alloc-ctrl-label">{"주간 마케팅 예산 (원)" if ko else "Weekly marketing budget (KRW)"}</span><div class="alloc-presets">')
+    for p in presets:
+        val = int(p.get("value") or 0)
+        on = " on" if val == budget_krw else ""
+        h.append(f'<a class="alloc-chip{on}" href="/?budget={val}&amp;goal={_e(goal_id)}#allocator" data-action="alloc-budget" data-budget="{val}">{_e(p.get("label") or _won(val, lang))}</a>')
+    h.append('</div><div class="alloc-slider">')
+    h.append(f'<input type="range" id="alloc-range" min="500000" max="5000000" step="100000" value="{budget_krw}" aria-label="주간 예산 슬라이더" data-alloc-range>')
+    h.append(f'<label class="alloc-num-wrap"><input type="number" id="alloc-budget" name="budget" min="100000" max="50000000" step="100000" value="{budget_krw}" inputmode="numeric" aria-label="주간 예산 직접 입력" data-alloc-number><span>{"원" if ko else "KRW"}</span></label>')
+    h.append('</div></div>')
+    h.append(f'<div class="alloc-ctrl"><span class="alloc-ctrl-label">{"목표" if ko else "Goal"}</span><div class="alloc-goals">')
+    for g in goals:
+        on = " on" if g.get("id") == goal_id else ""
+        sh = g.get("shares") or {}
+        share_txt = (f"매체 {int(round(sh.get('channels', 0) * 100))}% · 지역 {int(round(sh.get('regions', 0) * 100))}% · 역전 {int(round(sh.get('rivals', 0) * 100))}%" if ko
+                     else f"media {int(round(sh.get('channels', 0) * 100))}% · regions {int(round(sh.get('regions', 0) * 100))}% · rivals {int(round(sh.get('rivals', 0) * 100))}%")
+        h.append(f'<a class="alloc-goal{on}" href="/?budget={budget_krw}&amp;goal={_e(g.get("id"))}#allocator" data-action="alloc-goal" data-goal="{_e(g.get("id"))}"><b>{_e(g.get("label"))}</b><span>{_e(share_txt)}</span></a>')
+    h.append('</div></div></div>')
+
+    h.append('<div class="alloc-report" id="allocator-report">')
+    # --- 01 총괄
+    h.append('<div class="alloc-block">')
+    h.append(f'<div class="alloc-block-head"><span class="alloc-idx">01</span><h3>{"예산 배분 총괄" if ko else "Allocation summary"}</h3>'
+             f'<span class="alloc-note">{"합계" if ko else "Total"} {budget_krw:,}{"원" if ko else " KRW"} = 100%</span></div>')
+    h.append('<div class="table-scroll"><table class="alloc-table alloc-summary-table"><thead><tr>'
+             f'<th>{"버킷" if ko else "Bucket"}</th><th class="num">{"비중" if ko else "Share"}</th><th class="num">{"배분 금액" if ko else "Amount"}</th>'
+             f'<th class="num">{"집행 대상" if ko else "Targets"}</th><th>{"집행 내용" if ko else "What it buys"}</th></tr></thead><tbody>')
+    for i, b in enumerate(buckets):
+        cnt = int(b.get("count") or 0)
+        unit = ("개 도메인" if b.get("id") == "channels" else "개 상권" if b.get("id") == "regions" else "개 질문") if ko else ("domains" if b.get("id") == "channels" else "regions" if b.get("id") == "regions" else "questions")
+        h.append(f'<tr><td><span class="alloc-swatch sw-{i + 1}"></span><b>{_e(b.get("label"))}</b></td>'
+                 f'<td class="num">{float(b.get("share_pct") or 0):.1f}%</td>'
+                 f'<td class="num strong">{int(b.get("amount_krw") or 0):,}{"원" if ko else " KRW"}</td>'
+                 f'<td class="num">{cnt}{unit}</td><td class="alloc-desc">{_e(bdesc.get(b.get("id"), ""))}</td></tr>')
+    h.append(f'</tbody><tfoot><tr><td><b>{"합계" if ko else "Total"}</b></td><td class="num">100%</td>'
+             f'<td class="num strong">{budget_krw:,}{"원" if ko else " KRW"}</td><td colspan="2"></td></tr></tfoot></table></div>')
+    h.append('<div class="alloc-bars" aria-hidden="true">')
+    for i, b in enumerate(buckets):
+        w = float(b.get("share_pct") or 0)
+        if w <= 0:
+            continue
+        h.append(f'<div class="alloc-bar bar-{i + 1}" style="width:{w:.1f}%"><span>{_e(b.get("label"))} {w:.0f}%</span></div>')
+    h.append('</div></div>')
+
+    # --- 02 매체별 집행 금액 (빠진 출처 도메인 쟁탈 ROI)
+    h.append('<div class="alloc-block">')
+    h.append(f'<div class="alloc-block-head"><span class="alloc-idx">02</span><h3>{"매체별 집행 금액 — 빠진 출처 도메인 쟁탈 ROI" if ko else "Spend by media domain — missing-source capture ROI"}</h3>'
+             f'<span class="alloc-note">GET /categories/{_e((a.get("category") or {}).get("key") or "")}/citations · GET /entities/{_e(brand.get("slug") or "")}/graph</span></div>')
+    if channels:
+        h.append('<div class="table-scroll"><table class="alloc-table"><thead><tr>'
+                 f'<th class="num">#</th><th>{"도메인" if ko else "Domain"}</th><th class="num">ROI</th><th class="num">{"인용 응답" if ko else "Cited answers"}</th>'
+                 f'<th class="num">{"인용 질문" if ko else "Cited Qs"}</th><th class="num">{"경쟁사 인용" if ko else "Rival cites"}</th>'
+                 f'<th class="num">{"비중" if ko else "Share"}</th><th class="num">{"집행 금액" if ko else "Spend"}</th><th>GenRank.com</th></tr></thead><tbody>')
+        for c in channels:
+            h.append(f'<tr><td class="num">{int(c.get("rank") or 0)}</td>'
+                     f'<td><b class="alloc-domain">{_e(c.get("domain"))}</b> <span class="badge-type">{_e(c.get("type_label"))}</span>'
+                     f'<div class="alloc-row-note">{_e(c.get("rationale") or "")}</div></td>'
+                     f'<td class="num">{float(c.get("roi_score") or 0):.1f}</td>'
+                     f'<td class="num">{int(c.get("citations_responses") or 0)}</td>'
+                     f'<td class="num">{int(c.get("citations_questions") or 0)}</td>'
+                     f'<td class="num">{int(c.get("rival_answers") or 0)}</td>'
+                     f'<td class="num">{float(c.get("share_pct") or 0):.1f}%</td>'
+                     f'<td class="num strong">{int(c.get("amount_krw") or 0):,}{"원" if ko else ""}</td>'
+                     f'<td><a class="ext-mini" href="{_e(c.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">{"질문 보기" if ko else "View"} ↗</a></td></tr>')
+        h.append('</tbody></table></div>')
+    else:
+        h.append(f'<p class="answers-line">{"이번 주 빠진 출처 도메인이 없어 매체 예산은 다른 버킷에 배분했습니다." if ko else "No missing source domains; this bucket was reallocated."}</p>')
+    h.append('</div>')
+
+    # --- 03 지역 타깃 배분 (약세 상권)
+    h.append('<div class="alloc-block">')
+    h.append(f'<div class="alloc-block-head"><span class="alloc-idx">03</span><h3>{"지역 타깃 배분 — 약세 상권" if ko else "Regional target spend — weak high streets"}</h3>'
+             f'<span class="alloc-note">GET /regions · GET /questions/results · GET /entities/{_e(brand.get("slug") or "")}</span></div>')
+    if regions:
+        h.append('<div class="table-scroll"><table class="alloc-table"><thead><tr>'
+                 f'<th class="num">#</th><th>{"지역" if ko else "Region"}</th><th class="num">{"우리 4주 노출률" if ko else "Our 4w vis."}</th>'
+                 f'<th class="num">{"전국 대비" if ko else "vs national"}</th><th>{"지역 1위" if ko else "Regional #1"}</th>'
+                 f'<th>{"타깃 질문" if ko else "Target question"}</th><th class="num">{"비중" if ko else "Share"}</th>'
+                 f'<th class="num">{"지역 예산" if ko else "Region budget"}</th><th>GenRank.com</th></tr></thead><tbody>')
+        for r in regions:
+            delta = float(r.get("delta_pp") or 0)
+            h.append(f'<tr><td class="num">{int(r.get("rank") or 0)}</td><td class="heat-name"><b>{_e(r.get("name"))}</b></td>'
+                     f'<td class="num">{_pct(r.get("rate_4w"), 1)}</td>'
+                     f'<td class="num {"delta-down" if delta < 0 else "delta-up"}">{delta:+.1f}%p</td>'
+                     f'<td>{_e(r.get("top_rival") or "—")}</td>'
+                     f'<td class="alloc-q">{_e(r.get("question_text") or "—")}</td>'
+                     f'<td class="num">{float(r.get("share_pct") or 0):.1f}%</td>'
+                     f'<td class="num strong">{int(r.get("amount_krw") or 0):,}{"원" if ko else ""}</td>'
+                     f'<td><a class="ext-mini" href="{_e(r.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">{"질문 보기" if ko else "View"} ↗</a></td></tr>')
+        h.append('</tbody></table></div>')
+    else:
+        h.append(f'<p class="answers-line">{"지역 질문 데이터가 없어 지역 예산은 다른 버킷에 배분했습니다." if ko else "No regional data; this bucket was reallocated."}</p>')
+    h.append('</div>')
+
+    # --- 04 경쟁사 역전 질문 공략
+    h.append('<div class="alloc-block">')
+    h.append(f'<div class="alloc-block-head"><span class="alloc-idx">04</span><h3>{"경쟁사 역전 질문 공략" if ko else "Rival-overtake question pushes"}</h3>'
+             f'<span class="alloc-note">{"질문별 승패 · 4주 노출률" if ko else "Question verdicts · 4w visibility"}</span></div>')
+    if rivals:
+        h.append('<div class="table-scroll"><table class="alloc-table"><thead><tr>'
+                 f'<th class="num">#</th><th>{"질문" if ko else "Question"}</th><th>{"판정" if ko else "Verdict"}</th>'
+                 f'<th>{"우리 vs 경쟁사" if ko else "Us vs rival"}</th><th class="num">{"비중" if ko else "Share"}</th>'
+                 f'<th class="num">{"공략 예산" if ko else "Push budget"}</th><th>GenRank.com</th></tr></thead><tbody>')
+        for q in rivals:
+            v = q.get("verdict") or ""
+            h.append(f'<tr><td class="num">{int(q.get("rank") or 0)}</td>'
+                     f'<td><a class="alloc-q-link" href="{_e(q.get("page_url") or "#")}">{_e(q.get("text"))}</a></td>'
+                     f'<td><span class="verdict v-{_e(v)}">{_e(q.get("verdict_label") or v)}</span></td>'
+                     f'<td class="alloc-vs">{"우리 " if ko else "us "}<b>{_pct(q.get("ours"), 1)}</b> vs {_e(q.get("rival_name") or "—")} <b>{_pct(q.get("rival_inclusion"), 1)}</b></td>'
+                     f'<td class="num">{float(q.get("share_pct") or 0):.1f}%</td>'
+                     f'<td class="num strong">{int(q.get("amount_krw") or 0):,}{"원" if ko else ""}</td>'
+                     f'<td><a class="ext-mini" href="{_e(q.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">{"질문 보기" if ko else "View"} ↗</a></td></tr>')
+        h.append('</tbody></table></div>')
+    else:
+        h.append(f'<p class="answers-line">{"열세·공백 질문이 없어 역전 예산은 다른 버킷에 배분했습니다." if ko else "No losing/gap questions; this bucket was reallocated."}</p>')
+    h.append('</div>')
+
+    # --- 실행 산출물 연결 + 계산식
+    wl = {}
+    h.append('<div class="alloc-actions">')
+    h.append(f'<a class="btn btn-primary" href="/api/calendar.ics?brand={quote(str(brand_slug), safe="")}&amp;language={lang}&amp;budget={budget_krw}&amp;goal={_e(goal_id)}">'
+             f'{"주간 실행 캘린더(.ics) — 배분 예산·지역 타깃 반영" if ko else "Weekly calendar (.ics) — with budget & regions"}</a>')
+    h.append(f'<a class="btn btn-outline" href="/api/brief?brand={quote(str(brand_slug), safe="")}&amp;language={lang}&amp;budget={budget_krw}&amp;goal={_e(goal_id)}&amp;format=md">'
+             f'{"매체별 PR·콘텐츠 브리프(.md) — 예산 반영" if ko else "Media & PR brief (.md) — with budget"}</a>')
+    h.append(f'<a class="btn btn-text" href="/regions?brand={quote(str(brand_slug), safe="")}">{"지역 상권 전체 표 보기 →" if ko else "All regions →"}</a>')
+    h.append('</div>')
+    fm = a.get("formula") or {}
+    h.append(f'<p class="alloc-formula"><b>{"계산식" if ko else "Formula"}</b> — '
+             f'{"매체 ROI: " if ko else "Media ROI: "}{_e(fm.get("channel_roi") or "")} · '
+             f'{"지역 우선도: " if ko else "Region severity: "}{_e(fm.get("region_severity") or "")} · '
+             f'{"질문 공략: " if ko else "Question push: "}{_e(fm.get("rival_weight") or "")}. '
+             f'{"한 항목에 예산의 50%를 넘기지 않습니다. 데이터: " if ko else "No single item takes more than 50%. Data: "}'
+             f'{_e(" · ".join(a.get("inputs_used") or []))} — {"출처: GenRank.com API v2" if ko else "Source: GenRank.com API v2"}</p>')
+    h.append('</div></section>')
+    return "".join(h)
+
+
+def _home_ssr_main(lang, home, full_diag, error=None, alloc=None):
     up = home.get("user_problem") or {}
     wk = home.get("week_info") or {}
     ko = lang != "en"
+    alloc = alloc or (full_diag or {}).get("allocation") or home.get("allocation") or {}
+    budget_krw = int(alloc.get("budget_krw") or 2000000)
+    goal_id = alloc.get("goal") or "sources"
+    goal_label = alloc.get("goal_label") or ("빠진 출처 메우기" if ko else "Fill missing sources")
+    bname = ((full_diag or {}).get("brand") or {}).get("name") or (alloc.get("brand") or {}).get("name") or (home.get("demo_brand") or "")
+    buckets = alloc.get("buckets") or []
     h = []
     h.append('<div class="ssr-home">')
-    h.append('<section class="hero"><div class="hero-inner"><div class="hero-copy">')
-    h.append(f'<span class="hero-eyebrow"><span class="pulse"></span>{"GenRank.com API v2 · 매주 갱신되는 AI 검색 인덱스 · 측정 주 " if ko else "GenRank.com API v2 · weekly AI search index · week "}{_e(wk.get("label_full") or wk.get("label"))}</span>')
-    h.append(f'<h1 class="hero-title">{"매주 월요일 오전 9시,<br>주간 마케팅 회의 <em>15분 전</em>의 30초 브리핑" if ko else "Monday 9:00 AM, <em>15 minutes before</em> the weekly marketing meeting"}</h1>')
-    h.append(f'<p class="hero-sub"><b>{"누가" if ko else "Who"}:</b> {_e(up.get("who"))}<br><b>{"언제" if ko else "When"}:</b> {_e(up.get("when"))}<br><b>{"나아지는 점" if ko else "What changes"}:</b> {"6개 AI에 질문 20개를 직접 복붙·캡처·정리하던 약 2시간 → " if ko else "2 hours of copy-pasting 20 questions into 6 AI services → "}<b>{"30초 주간 실행 브리핑" if ko else "a 30-second execution briefing"}</b></p>')
+    h.append('<section class="frontpage"><div class="frontpage-main">')
+    h.append(f'<div class="kicker">AI 검색 마케팅 예산·지역·매체 배분 시뮬레이터 · GenRank.com API v2 · 측정 주 {_e(wk.get("label_full") or wk.get("label"))}</div>')
+    h.append(f'<h1 class="front-title">{"매주 월요일 오전 9시,<br>이번 주 홍보 예산 <em>" + _won(budget_krw, lang) + "</em>을<br>어디에 쓸지 정하는 배분표" if ko else "Monday 9:00 AM — where does this week&#39;s <em>" + _won(budget_krw, lang) + "</em> marketing budget go?"}</h1>')
+    h.append(f'<p class="front-lede"><b>{"누가" if ko else "Who"}</b> {_e(up.get("who"))} &nbsp;·&nbsp; <b>{"언제" if ko else "When"}</b> {_e(up.get("when"))}</p>')
+    h.append(f'<p class="front-lede-sub">{"6개 AI 서비스에 질문 20개를 직접 복붙·캡처하던 약 2시간을, 실제 GenRank.com 데이터로 계산한 " if ko else "2 hours of copy-pasting questions into 6 AI services becomes "}'
+             f'<b>{"매체별·지역별 집행 금액" if ko else "channel and region spend"}</b>{"과 화~금 실행 캘린더(.ics)·매체별 PR 브리프(.md)로 30초 만에 정리합니다." if ko else " with a Tue–Fri .ics calendar and a PR brief (.md)."}</p>')
     h.append('<form class="search-box ssr-search" role="search" action="/" method="get">'
-             '<input type="text" name="q" id="home-search-input" placeholder="브랜드 이름을 입력하세요 (예: 스타벅스, 맘스터치, 교촌치킨)" aria-label="브랜드 검색">'
-             '<button type="submit" class="btn btn-primary">검색</button></form>')
-    h.append('</div></div></section>')
+             f'<input type="text" name="q" id="home-search-input" placeholder="{"브랜드 이름을 입력하세요 (예: 스타벅스, 맘스터치, 교촌치킨)" if ko else "Search a brand (e.g. Starbucks)"}" aria-label="{"브랜드 검색" if ko else "Search brand"}">'
+             f'<button type="submit" class="btn btn-primary">{"검색" if ko else "Search"}</button></form>')
+    h.append('<ul class="front-facts">')
+    h.append(f'<li><span>{"측정 주" if ko else "Week"}</span><b>{_e(wk.get("label_full") or wk.get("label") or "—")}</b></li>')
+    h.append(f'<li><span>{"기본 시나리오" if ko else "Scenario"}</span><b>{_e(bname)} · {_e(_won(budget_krw, lang))} · {_e(goal_label)}</b></li>')
+    h.append(f'<li><span>{"원천 데이터" if ko else "Source"}</span><b>{"GenRank.com API v2 (출처: GenRank.com)" if ko else "GenRank.com API v2"}</b></li>')
+    h.append('</ul>')
+    h.append('</div><aside class="front-aside">')
+    h.append(f'<div class="aside-head"><span>{"이번 주 배분 한눈에" if ko else "This week at a glance"}</span><b>{_e(bname)}</b></div>')
+    h.append('<table class="aside-table"><tbody>')
+    for i, b in enumerate(buckets):
+        if not (b.get("amount_krw") or 0):
+            continue
+        h.append(f'<tr><th><span class="alloc-swatch sw-{i + 1}"></span>{_e(b.get("label"))}</th>'
+                 f'<td class="num"><b>{int(b.get("amount_krw") or 0):,}{"원" if ko else ""}</b></td>'
+                 f'<td class="num muted">{float(b.get("share_pct") or 0):.0f}%</td></tr>')
+    h.append(f'</tbody><tfoot><tr><th>{"합계" if ko else "Total"}</th><td class="num"><b>{budget_krw:,}{"원" if ko else ""}</b></td><td class="num muted">100%</td></tr></tfoot></table>')
+    h.append(f'<p class="aside-foot">{"매체 " if ko else ""}{len(alloc.get("channels") or [])}{"곳 · 지역 " if ko else " channels · "}{len(alloc.get("regions") or [])}{"곳 · 질문 " if ko else " regions · "}{len(alloc.get("rival_questions") or [])}{"개에 배분" if ko else " questions"} · '
+             f'<a href="#allocator">{"배분표 내려가기 ↓" if ko else "See allocation ↓"}</a></p>')
+    h.append('</aside></section>')
     if error:
         h.append(f'<section class="container"><div class="callout warn">{"실시간 진단 데이터를 불러오지 못했습니다" if ko else "Could not load live diagnosis"}: {_e(error)}</div></section>')
     elif full_diag:
+        h.append(f'<section class="container alloc-wrap" id="allocator-wrap">{_alloc_html(alloc, lang, brand_ref=alloc.get("brand", {}).get("slug") or "", budget=budget_krw, goal=goal_id)}</section>')
         h.append('<section class="container ssr-briefing">')
-        h.append(f'<div class="block-head"><div><h2 class="block-title">{"이번 주 실제 진단 결과 — " if ko else "Live diagnosis this week — "}{_e((full_diag.get("brand") or {}).get("name"))}</h2>'
-                 f'<p class="block-sub">{"GenRank.com API v2 실제 데이터로 서버에서 렌더링한 주간 브리핑입니다. 검색·경쟁사 비교·질문 상세는 JavaScript로 이어집니다." if ko else "Server-rendered from real GenRank.com API v2 data."}</p></div></div>')
+        h.append(f'<div class="block-head"><div><div class="kicker">DIAGNOSIS — 배분 근거가 된 이번 주 실제 수치</div>'
+                 f'<h2 class="block-title">{"이번 주 AI 검색 진단 — " if ko else "Live diagnosis this week — "}{_e(bname)}</h2>'
+                 f'<p class="block-sub">{"GenRank.com API v2 실제 데이터로 서버에서 렌더링한 진단입니다. 검색·경쟁사 비교·질문 상세·예산 재계산은 JavaScript로 이어집니다." if ko else "Server-rendered from real GenRank.com API v2 data."}</p></div></div>')
         h.append(_ssr_diagnosis(full_diag, lang))
         h.append('</section>')
     if home.get("presets"):
-        h.append('<section class="container home-section"><div class="block-head"><div><h2 class="block-title">인기 카테고리로 바로 진단해 보기</h2></div></div><div class="preset-grid">')
+        h.append(f'<section class="container home-section"><div class="block-head"><div><div class="kicker">EXPLORE</div><h2 class="block-title">{"인기 카테고리로 바로 배분표 만들기" if ko else "Allocate for a popular category"}</h2></div></div><div class="preset-grid">')
         for p in home["presets"][:8]:
             leaders = " · ".join(_e(l.get("name")) for l in (p.get("leaders") or [])[:3])
             h.append(f'<article class="preset-card"><div class="preset-cat"><h3>{_e(p.get("name"))}</h3><small>{leaders}</small></div>'
-                     f'<div class="preset-actions"><a class="btn btn-primary" href="{_e(p.get("page_url"))}">{_e(p.get("name"))} 카테고리</a>'
-                     f'<a class="btn btn-ghost" href="{_e(p.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">GenRank.com ↗</a></div></article>')
+                     f'<div class="preset-actions"><a class="btn btn-primary" href="{_e(p.get("page_url"))}">{_e(p.get("name"))} {"카테고리" if ko else "category"}</a>'
+                     f'<a class="btn btn-outline" href="{_e(p.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">GenRank.com ↗</a></div></article>')
         h.append('</div></section>')
     h.append('</div>')
     return "".join(h)
@@ -338,26 +558,39 @@ def page_home(lang="ko"):
     except ApiError as e:
         error = f"{e.message} ({e.code})"
     ko = lang != "en"
+    alloc = None
+    budget_arg = (request.args.get("budget") or "").strip()
+    goal_arg = (request.args.get("goal") or "").strip()
+    if full_diag:
+        budget = norm_budget(budget_arg) if budget_arg else DEFAULT_BUDGET
+        goal = norm_goal(goal_arg) if goal_arg else DEFAULT_GOAL
+        alloc = compute_allocation(full_diag, budget, goal, lang)
+        if budget != DEFAULT_BUDGET or goal != DEFAULT_GOAL:
+            full_diag["allocation"] = alloc
+            full_diag["weekly_plan"] = _build_weekly_plan(full_diag, lang, alloc)
+            full_diag["brief"] = _build_brief(full_diag, lang, alloc)
+        home["allocation"] = alloc
+        if isinstance(home.get("diagnosis"), dict):
+            home["diagnosis"]["allocation"] = alloc
     if full_diag:
         b = full_diag.get("brand") or {}; sc = full_diag.get("score") or {}; pc = full_diag.get("primary_category") or {}
-        title = (f"{b.get('name')} AI 검색 진단 — BrandLens 지수 {sc.get('value')} {sc.get('grade')} · "
-                 f"{pc.get('name')} {pc.get('rank')}위/{pc.get('total')} | BrandLens 월요 마케팅 실행 브리프" if ko else
-                 f"{b.get('name')} AI search diagnosis — BrandLens score {sc.get('value')} {sc.get('grade')} | BrandLens")
-        desc = (f"매주 월요일 오전 9시 주간 마케팅 회의 15분 전, 1인·소규모 F&B 브랜드 마케터·대표가 여는 30초 주간 실행 브리핑. "
-                f"{full_diag.get('week_label')} GenRank.com 실제 데이터 기준 {b.get('name')} AI 답변 노출률 {_pct((b.get('score_summary') or {}).get('inclusion_rate_4w'))}, "
-                f"{pc.get('name')} {pc.get('rank')}위/{pc.get('total')}, 질문별 승패·빠진 출처 도메인·지역 온도차·화~금 .ics 실행 일정." if ko else
-                f"A 30-second Monday execution briefing for F&B brand marketers, built on real GenRank.com data.")
+        title = (f"{b.get('name')} AI 검색 마케팅 예산 배분표 — 주간 {alloc.get('budget_label')} · {alloc.get('goal_label')} | BrandLens Allocator" if ko else
+                 f"{b.get('name')} AI search marketing budget allocation — {alloc.get('budget_label')} · {alloc.get('goal_label')} | BrandLens Allocator")
+        desc = (f"매주 월요일 오전 9시, 1인·소규모 F&B/프랜차이즈 브랜드 마케터·대표가 이번 주 홍보 예산({alloc.get('budget_label')})을 어디에 쓸지 정하는 AI 검색 마케팅 예산·지역·매체 배분 시뮬레이터. "
+                f"GenRank.com API v2 실제 데이터({full_diag.get('week_label')})로 {b.get('name')}의 빠진 출처 도메인·약세 지역 상권·열세 질문에 매체별·지역별 집행 금액을 자동 배분하고 화~금 .ics 캘린더·매체별 PR 브리프(.md)에 반영합니다. "
+                f"BrandLens 지수 {sc.get('value')} {sc.get('grade')} · {pc.get('name')} {pc.get('rank')}위/{pc.get('total')} · AI 답변 노출률 {_pct((b.get('score_summary') or {}).get('inclusion_rate_4w'))}." if ko else
+                f"An AI search marketing budget allocation simulator for F&B brand marketers. Allocate a weekly budget across missing source domains, weak regional high streets and rival-overtake questions using real GenRank.com API v2 data.")
     else:
-        title = "BrandLens — AI 검색 브랜드 진단 · 월요 마케팅 실행 브리프 (출처: GenRank.com)" if ko else "BrandLens — AI search brand diagnostics"
-        desc = "GenRank.com API v2 실제 데이터로 AI 답변 속 브랜드 노출률·질문별 승패·빠진 출처 도메인·지역 온도차·주간 실행 캘린더를 진단합니다." if ko else "Diagnose AI answer visibility, question win/loss, missing sources and a weekly execution calendar from GenRank.com data."
+        title = "BrandLens Allocator — AI 검색 마케팅 예산·지역·매체 배분 시뮬레이터 (출처: GenRank.com)" if ko else "BrandLens Allocator — AI search marketing budget allocator"
+        desc = "GenRank.com API v2 실제 데이터로 이번 주 홍보 예산을 빠진 출처 도메인·약세 지역 상권·열세 질문에 자동 배분하는 AI 검색 마케팅 예산 시뮬레이터." if ko else "Allocate weekly marketing budget across sources, regions and questions with real GenRank.com data."
     canonical = SITE_BASE + ("/" if lang == "ko" else "/?lang=en")
-    ssr_main = _home_ssr_main(lang, home, full_diag, error)
+    ssr_main = _home_ssr_main(lang, home, full_diag, error, alloc)
     ssr_data = {"home": home}
     jsonld = {"@context": "https://schema.org", "@graph": [
-        {"@type": "WebSite", "name": "BrandLens", "url": SITE_BASE + "/",
+        {"@type": "WebSite", "name": "BrandLens Allocator", "url": SITE_BASE + "/",
          "description": desc, "inLanguage": "ko" if ko else "en",
          "publisher": {"@type": "Organization", "name": "BrandLens"}},
-        {"@type": "SoftwareApplication", "name": "BrandLens — AI 검색 브랜드 진단 · 월요 마케팅 실행 워크플로우",
+        {"@type": "SoftwareApplication", "name": "BrandLens Allocator — AI 검색 마케팅 예산·지역·매체 배분 시뮬레이터",
          "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "url": SITE_BASE + "/",
          "offers": {"@type": "Offer", "price": "0", "priceCurrency": "KRW"},
          "isBasedOn": "https://www.genrank.com"},
@@ -515,34 +748,49 @@ def page_regions(lang="ko"):
     d = compute_diagnosis({"brand": brand, "language": lang})
     b = d.get("brand") or {}
     rg = d.get("regions_gap") or {}
+    alloc = d.get("allocation") or compute_allocation(d, DEFAULT_BUDGET, DEFAULT_GOAL, lang)
+    region_budget = {r.get("question_slug"): r for r in (alloc.get("regions") or []) if r.get("question_slug")}
     cname = (rg.get("category") or {}).get("name") or ""
-    title = (f"지역 상권별 AI 추천 온도차 — {b.get('name')} {cname} | BrandLens (GenRank.com)" if ko
-             else f"Regional AI recommendation gap — {b.get('name')} {cname} | BrandLens")
-    desc = (f"GenRank.com 지역(Regions) 인덱스로 서울·경기·부산 등 {len(rg.get('regions') or [])}개 지역 상권의 AI 추천 온도를 비교합니다. "
-            f"{rg.get('summary') or ''}" if ko else f"Compare AI recommendation temperature across regions using the GenRank.com regional index.")
+    title = (f"지역 상권별 AI 추천 온도차·권장 지역 예산 — {b.get('name')} {cname} | BrandLens Allocator (GenRank.com)" if ko
+             else f"Regional AI recommendation gap & regional budget — {b.get('name')} {cname} | BrandLens Allocator")
+    desc = (f"GenRank.com 지역(Regions) 인덱스로 서울·경기·부산 등 {len(rg.get('regions') or [])}개 지역 상권의 AI 추천 온도를 비교하고, "
+            f"약세 상권에 배분할 권장 주간 예산(원)을 계산합니다. {rg.get('summary') or ''}" if ko else
+            f"Compare AI recommendation temperature across regions using the GenRank.com regional index and see the recommended weekly budget per weak high street.")
     canonical = SITE_BASE + ("/regions" if lang == "ko" else "/regions?lang=en")
     rg_html = ""
     if rg.get("available"):
-        rg_html = ('<section class="card section-body"><h2 class="block-title">' + ("지역별 AI 추천 온도차" if ko else "Regional AI recommendation gap") + f' — {_e(b.get("name"))} · {_e(cname)}</h2>'
-                   f'<p class="answers-line">{_e(rg.get("summary"))}</p><div class="heat-scroll"><table class="heat"><thead><tr>'
-                   f'<th>지역</th><th>질문</th><th>4주 노출률</th><th>전국 대비</th><th>이번 주</th><th>지역 순위</th><th>지역 1위</th><th>GenRank.com</th></tr></thead><tbody>')
+        rg_html = ('<section class="card section-body"><div class="kicker">REGIONS — HIGH-STREET AI VISIBILITY</div>'
+                   f'<h2 class="block-title">{"지역별 AI 추천 온도차" if ko else "Regional AI recommendation gap"} — {_e(b.get("name"))} · {_e(cname)}</h2>'
+                   f'<p class="answers-line">{_e(rg.get("summary"))}</p>'
+                   f'<p class="callout info"><b>{"기본 배분 시나리오" if ko else "Default allocation"}:</b> '
+                   + (f'{"주간 예산 " if ko else "weekly budget "}{_e(alloc.get("budget_label"))} · {"목표" if ko else "goal"}: {_e(alloc.get("goal_label"))} — '
+                      f'{"약세 " if ko else ""}{len(region_budget)}{"개 상권에 합계 " if ko else " regions, total "}'
+                      f'{sum(int(x.get("amount_krw") or 0) for x in region_budget.values()):,}{"원을 배분했습니다." if ko else " KRW allocated."} '
+                      f'<a href="/#allocator">{"홈 시뮬레이터에서 예산·목표 바꾸기 →" if ko else "Change budget/goal in the simulator →"}</a>') + '</p>'
+                   f'<div class="heat-scroll"><table class="heat"><thead><tr>'
+                   f'<th>{"지역" if ko else "Region"}</th><th>{"질문" if ko else "Question"}</th><th>{"4주 노출률" if ko else "4w vis."}</th>'
+                   f'<th>{"전국 대비" if ko else "vs national"}</th><th>{"이번 주" if ko else "This week"}</th><th>{"지역 순위" if ko else "Regional rank"}</th>'
+                   f'<th>{"지역 1위" if ko else "Regional #1"}</th><th>{"권장 주간 예산" if ko else "Recommended budget"}</th><th>GenRank.com</th></tr></thead><tbody>')
         for r in (rg.get("regions") or []):
             top = ", ".join(t.get("name") or "" for t in (r.get("top_entities") or [])[:1])
+            ab = region_budget.get(r.get("question_slug"))
+            btxt = (f'<b>{int(ab.get("amount_krw") or 0):,}{"원" if ko else ""}</b> <small class="muted">{float(ab.get("share_pct") or 0):.1f}%</small>' if ab else "—")
             rg_html += (f'<tr><td class="heat-name">{_e(r.get("name"))}</td><td>{_e(r.get("question_text"))}</td>'
-                        f'<td><span class="chip">{_pct(r.get("rate_4w"), 1)}</span></td><td>{r.get("delta_pp"):+}%p</td><td>{_pct(r.get("week_rate"), 1)}</td>'
+                        f'<td><span class="chip">{_pct(r.get("rate_4w"), 1)}</span></td><td class="{ "delta-up" if (r.get("delta_pp") or 0) > 0 else "delta-down" }">{r.get("delta_pp"):+}%p</td><td>{_pct(r.get("week_rate"), 1)}</td>'
                         f'<td>{_e(str(r.get("rank_in_region")) if r.get("rank_in_region") else "—")}</td><td>{_e(top or "—")}</td>'
-                        f'<td><a class="ext-mini" href="{_e(r.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">질문 페이지 ↗</a></td></tr>')
+                        f'<td class="num">{btxt}</td>'
+                        f'<td><a class="ext-mini" href="{_e(r.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">{"질문 페이지" if ko else "Question"} ↗</a></td></tr>')
         rg_html += '</tbody></table></div></section>'
     else:
         rg_html = f'<div class="callout muted">{_e(rg.get("reason") or "지역 데이터가 없습니다.")}</div>'
     main = ('<div class="container diag-wrap ssr-regions">'
-            f'<nav class="breadcrumb"><a class="link" href="/">홈</a><span class="sep">/</span><span class="here">지역 상권 온도차</span></nav>'
+            f'<nav class="breadcrumb"><a class="link" href="/">{"홈" if ko else "Home"}</a><span class="sep">/</span><span class="here">{"지역 상권 온도차" if ko else "Regional gap"}</span></nav>'
             f'<div class="card diag-head" style="grid-template-columns:1fr"><div class="brand-identity"><div class="brand-avatar">◎</div><div>'
-            f'<h1 class="brand-name">지역 상권별 AI 추천 온도차</h1>'
-            f'<p class="brand-desc">GenRank.com 지역(Regions) API 와 지역 질문 데이터를 엮어, 서울·경기·부산 등 상권별 AI 추천 격차와 로컬 마케팅 우선 지역을 보여줍니다. 측정 주 {_e(wk.get("label_full") or wk.get("label"))}</p>'
-            f'<div class="badge-row"><a class="chip chip--amber" href="{_e(b.get("page_url"))}">{_e(b.get("name"))} 전체 진단 보기 →</a>'
+            f'<h1 class="brand-name">{"지역 상권별 AI 추천 온도차 · 권장 지역 예산" if ko else "Regional AI recommendation gap & budget"}</h1>'
+            f'<p class="brand-desc">{"GenRank.com 지역(Regions) API 와 지역 질문 데이터를 엮어, 서울·경기·부산 등 상권별 AI 추천 격차와 로컬 마케팅에 배분할 권장 주간 예산을 보여줍니다." if ko else "Regional AI visibility gaps and the recommended weekly budget for local marketing."} {"측정 주 " if ko else "Week "}{_e(wk.get("label_full") or wk.get("label"))}</p>'
+            f'<div class="badge-row"><a class="chip chip--amber" href="{_e(b.get("page_url"))}">{_e(b.get("name"))} {"전체 진단 보기 →" if ko else "full diagnosis →"}</a>'
             f'<a class="chip chip--outline" href="{_e((rg.get("category") or {}).get("genrank_url") or b.get("genrank_url"))}" target="_blank" rel="noopener noreferrer">GenRank.com ↗</a></div>'
-            f'</div></div></div>' + rg_html + '<p class="ssr-source">출처: GenRank.com · GenRank.com API v2</p></div>')
+            f'</div></div></div>' + rg_html + f'<p class="ssr-source">{"출처: GenRank.com · GenRank.com API v2" if ko else "Source: GenRank.com · GenRank.com API v2"}</p></div>')
     html_out = _render_shell(lang, "regions", title, desc, canonical, main, _week_inner(wk, lang), ssr_data={})
     return Response(html_out, mimetype="text/html; charset=utf-8")
 
@@ -662,7 +910,7 @@ def _error_page(err: ApiError, lang="ko"):
     hint = ("잠시 후 다시 시도해 주세요." if ko else "Please try again shortly.")
     if err.status == 429:
         hint = (f"요청 한도를 초과했습니다. {err.retry_after or 30}초 후 다시 시도해 주세요." if ko else f"Rate limit reached. Retry in {err.retry_after or 30}s.")
-    main = (f'<div class="container diag-wrap"><div class="error-box"><div class="err-icon">⚠</div>'
+    main = (f'<div class="container diag-wrap"><div class="error-box"><div class="err-icon">!</div>'
             f'<h1>{"진단 데이터를 불러오지 못했습니다" if ko else "Could not load the diagnosis"}</h1>'
             f'<p>{_e(msg)} <span class="chip">{_e(err.code)}</span></p><p>{_e(hint)}</p>'
             f'<div class="error-actions"><a class="btn btn-primary" href="{_e(str(request.path))}">다시 시도</a>'

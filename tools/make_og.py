@@ -1,123 +1,105 @@
 #!/usr/bin/env python3
-"""BrandLens OG 이미지(public/og.png, 1200x630) 생성 스크립트.
+"""BrandLens Allocator OG 이미지(public/og.png, 1200x630) 생성 스크립트 — 에디토리얼 리포트 톤.
 
-Pillow 로 그리는 정적 브랜드 카드. 페이지별 og:image 로 공통 사용한다.
+따뜻한 종이(#FAFAF7) · 잉크(#18181B) · 1px 괘선 · 딥 포레스트(#14532D)/딥 테라코타(#C2410C).
+그라데이션·글래스 효과 없음. Pillow 로 정적 카드 1장을 그린다.
     python3 tools/make_og.py
 """
 from __future__ import annotations
 
 import os
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.abspath(os.path.join(HERE, "..", "public", "og.png"))
-FONT_PATH = os.environ.get("BRANDLENS_OG_FONT", "/usr/share/fonts/pickle-hwp/NotoSansCJKkr-Regular.ttf")
+FONT_REG = os.environ.get("BRANDLENS_OG_FONT", "/usr/share/fonts/pickle-hwp/NotoSansCJKkr-Regular.ttf")
+FONT_SERIF = os.environ.get("BRANDLENS_OG_SERIF", "/usr/share/fonts/pickle-hwp/NotoSerifCJKkr-Regular.ttf")
 W, H = 1200, 630
 
-NAVY_TOP = (13, 17, 42)
-NAVY_BOTTOM = (31, 40, 78)
-AMBER = (255, 176, 32)
-ORANGE = (249, 115, 22)
-BLUE = (96, 165, 250)
+PAPER = (250, 250, 247)
+INK = (24, 24, 27)
+INK2 = (63, 63, 70)
+MUTED = (113, 113, 122)
+RULE = (228, 228, 231)
+FOREST = (20, 83, 45)
+TERRA = (194, 65, 12)
 WHITE = (255, 255, 255)
-SOFT = (203, 213, 255)
-MUTED = (148, 163, 184)
 
 
-def font(size: int) -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(FONT_PATH, size)
+def font(size: int, serif: bool = False) -> ImageFont.FreeTypeFont:
+    path = FONT_SERIF if (serif and os.path.exists(FONT_SERIF)) else FONT_REG
+    return ImageFont.truetype(path, size)
 
 
-def bold_text(draw: ImageDraw.ImageDraw, xy, text, fnt, fill, stroke=1):
-    """단일 weight CJK 폰트를 굵게 보이도록 stroke 를 겹쳐 그린다."""
+def bold(draw: ImageDraw.ImageDraw, xy, text, fnt, fill, stroke=1):
     x, y = xy
     draw.text((x, y), text, font=fnt, fill=fill, stroke_width=stroke, stroke_fill=fill)
 
 
 def main():
-    img = Image.new("RGB", (W, H), NAVY_TOP)
-    px = img.load()
-    # 세로 그라데이션
-    for y in range(H):
-        t = y / (H - 1)
-        r = int(NAVY_TOP[0] + (NAVY_BOTTOM[0] - NAVY_TOP[0]) * t)
-        g = int(NAVY_TOP[1] + (NAVY_BOTTOM[1] - NAVY_TOP[1]) * t)
-        b = int(NAVY_TOP[2] + (NAVY_BOTTOM[2] - NAVY_TOP[2]) * t)
-        for x in range(W):
-            px[x, y] = (r, g, b)
+    img = Image.new("RGB", (W, H), PAPER)
+    d = ImageDraw.Draw(img)
 
-    # 왼쪽 상단 앰버 글로우
-    glow = Image.new("RGB", (W, H), (0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    gd.ellipse((520, -260, 1120, 340), fill=(120, 74, 10))
-    gd.ellipse((-180, 380, 420, 900), fill=(16, 38, 100))
-    glow = glow.filter(ImageFilter.GaussianBlur(150))
-    img = Image.blend(img, Image.eval(glow, lambda v: v), 0.0)
-    # blend 로는 덧셈이 안 되므로 screen 합성
-    from PIL import ImageChops
-    img = ImageChops.screen(img, glow)
+    # 상단 딥 포레스트 띠 + 하단 이중 괘선
+    d.rectangle((0, 0, W, 14), fill=FOREST)
+    d.line((56, 14, W - 56, 14), fill=INK, width=1)
+    d.line((56, H - 64, W - 56, H - 64), fill=INK, width=1)
 
-    draw = ImageDraw.Draw(img)
+    # 브랜드 마크 (텍스트 라인 4줄, 흰색·테라코타)
+    mx, my, ms = 56, 54, 54
+    d.rectangle((mx, my, mx + ms, my + ms), fill=FOREST)
+    d.rectangle((mx + 9, my + 10, mx + 45, my + 15), fill=PAPER)
+    d.rectangle((mx + 9, my + 22, mx + 33, my + 27), fill=PAPER)
+    d.rectangle((mx + 9, my + 34, mx + 41, my + 39), fill=PAPER)
+    d.rectangle((mx + 9, my + 44, mx + 25, my + 47), fill=TERRA)
 
-    # 은은한 그리드 점
-    for gy in range(40, H, 40):
-        for gx in range(40, W, 40):
-            draw.point((gx, gy), fill=(52, 62, 108))
+    bold(d, (126, 50), "BrandLens", font(52, serif=True), INK, stroke=1)
+    d.text((130, 112), "ALLOCATOR", font=font(17), fill=TERRA)
+    d.line((130, 138, 252, 138), fill=TERRA, width=2)
 
-    # 브랜드 마크 (돋보기)
-    mx, my, ms = 64, 56, 96
-    draw.rounded_rectangle((mx, my, mx + ms, my + ms), radius=26, fill=(20, 24, 47), outline=(58, 70, 128), width=2)
-    cx, cy, cr = mx + 42, my + 42, 22
-    draw.ellipse((cx - cr, cy - cr, cx + cr, cy + cr), outline=AMBER, width=9)
-    draw.line((cx + 15, cy + 15, cx + 30, cy + 30), fill=ORANGE, width=10)
-    draw.ellipse((cx - 8, cy - 8, cx + 8, cy + 8), fill=BLUE)
+    # 키커
+    d.text((56, 158), "GENRANK.COM API v2 · AI 검색 마케팅 예산·지역·매체 배분 시뮬레이터", font=font(17), fill=FOREST)
 
-    # 타이틀
-    bold_text(draw, (182, 62), "BrandLens", font(84), WHITE, stroke=2)
-    draw.text((188, 162), "AI 검색 브랜드 진단 · 월요 마케팅 실행 브리프", font=font(30), fill=SOFT)
+    # 헤드라인
+    bold(d, (56, 196), "매주 월요일 오전 9시, 이번 주 홍보 예산 200만 원을", font(40, serif=True), INK, stroke=1)
+    bold(d, (56, 250), "어디에 쓸지 정하는 배분표", font(40, serif=True), INK, stroke=1)
+    d.text((56, 312), "빠진 출처 도메인 쟁탈 ROI · 약세 지역 상권 · 경쟁사 역전 질문에", font=font(20), fill=INK2)
+    d.text((56, 342), "GenRank.com 실제 데이터로 매체별·지역별 집행 금액을 계산하고 .ics·.md에 반영", font=font(20), fill=INK2)
 
-    # 핵심 문장
-    bold_text(draw, (64, 238), "매주 월요일 오전 9시, 주간 마케팅 회의 15분 전.", font(40), WHITE, stroke=1)
-    draw.text((64, 296), "1인·소규모 F&B 브랜드 마케터·대표를 위한 30초 주간 실행 브리핑.", font=font(28), fill=SOFT)
-
-    # 기능 불릿 (2 x 3)
-    items = [
-        ("AI 답변 노출률", "6개 AI 서비스 4주 추적"),
-        ("질문별 승패", "공백·열세 질문 즉시 확인"),
-        ("빠진 출처 도메인", "인용 공백 + 매체별 브리프"),
-        ("지역 상권 온도차", "서울·경기·부산 격차 분석"),
-        ("주간 실행 캘린더", ".ics 로 화~금 일정 등록"),
-        ("GenRank.com 연결", "브랜드·질문 원문 바로가기"),
+    # 우측 미니 배분표 (에디토리얼 테이블)
+    bx, by, bw, bh = 760, 56, 384, 424
+    d.rectangle((bx, by, bx + bw, by + bh), fill=WHITE, outline=INK, width=1)
+    d.rectangle((bx, by, bx + bw, by + 14), fill=INK)
+    d.text((bx + 18, by + 28), "WEEKLY ALLOCATION", font=font(12), fill=FOREST)
+    bold(d, (bx + 18, by + 48), "200만 원 배분표", font(24, serif=True), INK, stroke=1)
+    d.line((bx + 18, by + 86, bx + bw - 18, by + 86), fill=INK, width=1)
+    rows = [
+        ("매체 쟁탈 예산", "1,200,000원", "60%", FOREST),
+        ("지역 상권 타깃", "400,000원", "20%", TERRA),
+        ("경쟁사 역전", "400,000원", "20%", INK2),
     ]
-    x0, y0 = 64, 368
-    for i, (t1, t2) in enumerate(items):
-        col, row = i % 3, i // 3
-        bx = x0 + col * 372
-        by = y0 + row * 96
-        draw.rounded_rectangle((bx, by, bx + 348, by + 78), radius=16, fill=(24, 31, 66), outline=(64, 78, 142), width=2)
-        draw.ellipse((bx + 18, by + 30, bx + 34, by + 46), fill=AMBER)
-        bold_text(draw, (bx + 46, by + 12), t1, font(25), WHITE, stroke=1)
-        draw.text((bx + 46, by + 46), t2, font=font(19), fill=MUTED)
+    yy = by + 100
+    for label, amt, pct, col in rows:
+        d.rectangle((bx + 18, yy + 4, bx + 30, yy + 16), fill=col)
+        d.text((bx + 40, yy), label, font=font(18), fill=INK2)
+        bold(d, (bx + 40, yy + 26), amt, font(22), INK, stroke=1)
+        d.text((bx + bw - 70, yy + 4), pct, font=font(20), fill=MUTED)
+        d.line((bx + 18, yy + 66, bx + bw - 18, yy + 66), fill=RULE, width=1)
+        yy += 78
+    # 비중 바
+    bar_x, bar_y, bar_w = bx + 18, yy + 6, bw - 36
+    d.rectangle((bx + 18, yy + 6, bx + bar_w, yy + 30), fill=PAPER)
+    d.rectangle((bar_x, bar_y, bar_x + int(bar_w * 0.60), bar_y + 24), fill=FOREST)
+    d.rectangle((bar_x + int(bar_w * 0.60), bar_y, bar_x + int(bar_w * 0.80), bar_y + 24), fill=TERRA)
+    d.rectangle((bar_x + int(bar_w * 0.80), bar_y, bar_x + bar_w, bar_y + 24), fill=INK2)
+    d.text((bx + 18, yy + 46), "합계 2,000,000원 = 100% · 측정 주 2026년 12월 20일 주", font=font(14), fill=MUTED)
 
-    # 우측 상단 출처 뱃지
-    badge = "출처: GenRank.com"
-    bf = font(24)
-    tw = draw.textlength(badge, font=bf)
-    bx1 = W - 56 - int(tw) - 44
-    draw.rounded_rectangle((bx1, 58, W - 56, 106), radius=24, fill=(42, 34, 14), outline=AMBER, width=2)
-    draw.text((bx1 + 22, 66), badge, font=bf, fill=AMBER)
-
-    # 하단 바
-    draw.line((56, 566, W - 56, 566), fill=(58, 70, 128), width=2)
-    note = "GenRank.com API v2 · 출처: GenRank.com · BrandLens 자체 분석(공식 지수 아님)"
-    draw.text((64, 584), note, font=font(17), fill=MUTED)
+    # 하단: 출처 + URL
+    d.text((56, H - 46), "출처: GenRank.com · GenRank.com API v2 · BrandLens 배분 금액은 자체 분석(공식 지표 아님)", font=font(15), fill=MUTED)
     url = "brandlens-jeongje0927.vercel.app"
-    uw = draw.textlength(url, font=font(19))
-    nx = 64 + draw.textlength(note, font=font(17)) + 24
-    if nx + uw > W - 56:
-        raise SystemExit("bottom line overlap: %d + %d" % (nx, uw))
-    bold_text(draw, (W - 64 - int(uw), 582), url, font(19), AMBER, stroke=1)
+    uw = d.textlength(url, font=font(17))
+    bold(d, (W - 56 - int(uw), H - 48), url, font(17), FOREST, stroke=0)
 
     img.save(OUT, "PNG", optimize=True)
     print("saved", OUT, os.path.getsize(OUT))

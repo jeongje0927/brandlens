@@ -1,16 +1,96 @@
 /* ==========================================================================
-   BrandLens — AI 검색 브랜드 진단 (GenRank.com API v2 기반)
-   바닐라 JS, 외부 라이브러리 없음. 모든 데이터는 우리 서버(/api/*)를 거쳐 온다.
+   BrandLens Allocator — AI 검색 마케팅 예산·지역·매체 배분 시뮬레이터
+   바닐라 JS, 외부 라이브러리 없음. 모든 데이터는 우리 서버(/api/*)를 거쳐 GenRank.com API v2 에서 온다.
+   파일 앞부분 핵심: api() 25초 타임아웃 · 3초 초과 지연 시 느린 응답 배너 · 오류/빈 결과 재시도 UI
    ========================================================================== */
 (function () {
   'use strict';
 
-  // ------------------------------------------------------------------ utils
+  // ------------------------------------------------------------------ 요청·오류 처리 (파일 앞부분: 100줄 이내)
+  const SLOW_MS = 3000;   // 3초 초과 지연 → 진행 단계 배너
+  const SLOW_TEXT = 'GenRank API 응답을 불러오는 중입니다 — 서버 캐시 확인 중…';
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '#');
   const safeHref = (u) => { const s = String(u || ''); return /^(https?:\/\/|\/)/i.test(s) ? s : '#'; };
+
+  const __slowTimers = new Map();
+  let __slowPending = 0;
+  function showSlowBanner() {
+    const el = document.getElementById('slow-banner');
+    if (el) { const b = el.querySelector('b'); if (b) b.textContent = SLOW_TEXT; el.hidden = false; }
+  }
+  function armSlowBanner(key) {
+    __slowPending += 1;
+    __slowTimers.set(key, setTimeout(showSlowBanner, SLOW_MS));   // 3초 넘게 걸리면 배너 표시
+  }
+  function settleSlowBanner(key) {
+    const timer = __slowTimers.get(key);
+    if (!timer) return;
+    clearTimeout(timer);
+    __slowTimers.delete(key);
+    __slowPending = Math.max(0, __slowPending - 1);
+    if (__slowPending === 0) { const el = document.getElementById('slow-banner'); if (el) el.hidden = true; }
+  }
+
+  function qsOf(params) {
+    const p = new URLSearchParams();
+    Object.keys(params || {}).forEach((k) => { const v = params[k]; if (v !== undefined && v !== null && v !== '') p.set(k, v); });
+    return p.toString();
+  }
+  // 25초 타임아웃(AbortController) + 3초 지연 시 느린 응답 배너 + 429/5xx/네트워크 오류 안내
+  async function api(name, params, opts) {
+    const qs = qsOf(params);
+    const key = name + '?' + qs;
+    if (window.__SSR__ && Object.prototype.hasOwnProperty.call(window.__SSR__, key)) {
+      return JSON.parse(JSON.stringify(window.__SSR__[key]));
+    }
+    if (window.__SNAPSHOT__ && Object.prototype.hasOwnProperty.call(window.__SNAPSHOT__, key)) {
+      return JSON.parse(JSON.stringify(window.__SNAPSHOT__[key]));
+    }
+    if (window.__SNAPSHOT_MODE__) {
+      const err = new Error('Snapshot data missing: ' + key); err.status = 503; err.code = 'SNAPSHOT_MISSING'; throw err;
+    }
+    const timeoutMs = (opts && opts.timeoutMs) || 25000;
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    armSlowBanner(key);
+    let res;
+    try {
+      res = await fetch('/api/' + name + '?' + qs, { headers: { Accept: 'application/json' }, signal: ctrl ? ctrl.signal : undefined });
+    } catch (e) {
+      if (timer) clearTimeout(timer);
+      settleSlowBanner(key);
+      const aborted = e && (e.name === 'AbortError' || e.code === 20);
+      const err = new Error(aborted ? T().errTimeout : T().errNetwork);
+      err.status = aborted ? 408 : 0; err.code = aborted ? 'TIMEOUT' : 'NETWORK';
+      throw err;
+    }
+    if (timer) clearTimeout(timer);
+    settleSlowBanner(key);
+    let body = null;
+    try { body = await res.json(); } catch (e) { /* ignore */ }
+    if (!res.ok) {
+      const err = new Error((body && body.error) || ('HTTP ' + res.status));
+      err.status = res.status; err.code = body && body.code; err.retry_after = body && body.retry_after; throw err;
+    }
+    return body;
+  }
+
+  function errorMessage(err) {
+    const t0 = T();
+    const status = err && err.status;
+    const code = err && err.code;
+    if (status === 429) return (err.retry_after ? t0.err429.replace('{s}', err.retry_after) : t0.err429b);
+    if (status === 408 || code === 'TIMEOUT') return t0.errTimeout;
+    if (status === 0 || code === 'NETWORK') return t0.errNetwork;
+    if (code === 'SERVER_KEY_MISSING') return t0.errServerKey;
+    if (status === 502 || status === 503 || status === 504) return t0.errUpstream + (err && err.message ? ' (' + err.message + ')' : '');
+    return (err && err.message) || t0.errGeneric;
+  }
+
+  // ------------------------------------------------------------------ utils / colors / icons
   const nfmt = (n) => (n == null || isNaN(n) ? '—' : Number(n).toLocaleString(state.lang === 'ko' ? 'ko-KR' : 'en-US'));
   const pct = (v, d = 1) => (v == null || isNaN(v) ? '—' : (Number(v) * 100).toFixed(d) + '%');
   const pctp = (v, d = 1) => (v == null || isNaN(v) ? '—' : Number(v).toFixed(d) + '%');
@@ -19,12 +99,18 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const initials = (name) => { const s = String(name || '?').trim(); return s ? s.slice(0, 1).toUpperCase() : '?'; };
   const stripTags = (s) => String(s || '').replace(/<[^>]+>/g, '');
-  const BRAND_COLOR = '#f59e0b';
-  const COMP_COLORS = ['#4f46e5', '#db2777', '#0d9488'];
-  const OTHER_COLOR = '#94a3b8';
-  const TYPE_COLORS = { portal: '#6366f1', social: '#ec4899', community: '#f59e0b', directory: '#14b8a6', shopping: '#22c55e', media: '#8b5cf6', reference: '#0ea5e9', public: '#64748b', other: '#94a3b8' };
+  const wonFmt = (n) => (n == null || isNaN(n) ? '—' : Number(n).toLocaleString(state.lang === 'ko' ? 'ko-KR' : 'en-US') + (state.lang === 'ko' ? '원' : ' KRW'));
+  const wonShort = (n) => {
+    const v = Number(n) || 0;
+    if (state.lang === 'en') return '₩' + v.toLocaleString('en-US');
+    return (v >= 10000 && v % 10000 === 0) ? (v / 10000).toLocaleString('ko-KR') + '만 원' : v.toLocaleString('ko-KR') + '원';
+  };
+  const BRAND_COLOR = '#14532D';
+  const COMP_COLORS = ['#C2410C', '#3F3F46', '#92610C'];
+  const OTHER_COLOR = '#A1A1AA';
+  const TYPE_COLORS = { portal: '#14532D', social: '#C2410C', community: '#92610C', directory: '#3F3F46', shopping: '#6B7280', media: '#18181B', reference: '#71717A', public: '#A1A1AA', other: '#D4D4D8' };
 
-  // ------------------------------------------------------------------ icons
+  // ------------------------------------------------------------------ icons (인라인 SVG, 이모지 없음)
   const ICON_PATHS = {
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -51,12 +137,12 @@
     quote: '<path d="M7 7h4v4c0 3-1.5 5-4 6M15 7h4v4c0 3-1.5 5-4 6"/>',
     external: '<path d="M14 4h6v6M20 4l-9 9M10 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-4"/>',
     layers: '<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17l9 5 9-5"/>',
-    compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'
+    compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+    shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'
   };
   const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 
   // ------------------------------------------------------------------ i18n
-  // 번역 사전은 public/i18n.js (window.BRANDLENS_I18N)로 분리 — app.js 앞부분에 핵심 로직이 오도록
   const I18N = (typeof window !== 'undefined' && window.BRANDLENS_I18N) || { ko: {}, en: {} };
 
   // ------------------------------------------------------------------ state
@@ -76,7 +162,12 @@
     trend: null,
     modalSlug: null,
     home: null,
-    questionData: null
+    questionData: null,
+    allocBudget: 2000000,
+    allocGoal: 'sources',
+    allocCache: {},
+    allocRetry: null,
+    allocTimer: null
   };
 
   function T() { return I18N[state.lang] || I18N.ko; }
@@ -92,59 +183,6 @@
   const typeLabel = (ty) => t('t' + (ty || 'other'));
   const typeColor = (ty) => TYPE_COLORS[ty] || TYPE_COLORS.other;
 
-  // ------------------------------------------------------------------ api
-  function qsOf(params) {
-    const p = new URLSearchParams();
-    Object.keys(params || {}).forEach((k) => { const v = params[k]; if (v !== undefined && v !== null && v !== '') p.set(k, v); });
-    return p.toString();
-  }
-  async function api(name, params, opts) {
-    const qs = qsOf(params);
-    const key = name + '?' + qs;
-    if (window.__SSR__ && Object.prototype.hasOwnProperty.call(window.__SSR__, key)) {
-      return JSON.parse(JSON.stringify(window.__SSR__[key]));
-    }
-    if (window.__SNAPSHOT__ && Object.prototype.hasOwnProperty.call(window.__SNAPSHOT__, key)) {
-      return JSON.parse(JSON.stringify(window.__SNAPSHOT__[key]));
-    }
-    if (window.__SNAPSHOT_MODE__) {
-      const err = new Error('Snapshot data missing: ' + key); err.status = 503; err.code = 'SNAPSHOT_MISSING'; throw err;
-    }
-    const timeoutMs = (opts && opts.timeoutMs) || 25000;
-    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
-    let res;
-    try {
-      res = await fetch('/api/' + name + '?' + qs, { headers: { Accept: 'application/json' }, signal: ctrl ? ctrl.signal : undefined });
-    } catch (e) {
-      if (timer) clearTimeout(timer);
-      const aborted = e && (e.name === 'AbortError' || e.code === 20);
-      const err = new Error(aborted ? T().errTimeout : T().errNetwork);
-      err.status = aborted ? 408 : 0; err.code = aborted ? 'TIMEOUT' : 'NETWORK';
-      throw err;
-    }
-    if (timer) clearTimeout(timer);
-    let body = null;
-    try { body = await res.json(); } catch (e) { /* ignore */ }
-    if (!res.ok) {
-      const err = new Error((body && body.error) || ('HTTP ' + res.status));
-      err.status = res.status; err.code = body && body.code; err.retry_after = body && body.retry_after; throw err;
-    }
-    return body;
-  }
-
-  function errorMessage(err) {
-    const t0 = T();
-    const status = err && err.status;
-    const code = err && err.code;
-    if (status === 429) return (err.retry_after ? t0.err429.replace('{s}', err.retry_after) : t0.err429b);
-    if (status === 408 || code === 'TIMEOUT') return t0.errTimeout;
-    if (status === 0 || code === 'NETWORK') return t0.errNetwork;
-    if (code === 'SERVER_KEY_MISSING') return t0.errServerKey;
-    if (status === 502 || status === 503 || status === 504) return t0.errUpstream + (err && err.message ? ' (' + err.message + ')' : '');
-    return (err && err.message) || t0.errGeneric;
-  }
-
   // ------------------------------------------------------------------ toast / loader
   let toastTimer = null;
   function showToast(msg) {
@@ -155,15 +193,16 @@
 
   function showLoader() {
     const app = $('#app');
-    app.innerHTML = `<div class="loader"><div class="spinner"></div><h2>${esc(t('loadingTitle'))}</h2><p class="loader-hint">${esc(t('loadingHint'))}</p><ol class="loader-steps" id="loader-steps">${[1, 2, 3, 4].map((i) => `<li class="${i === 1 ? 'on' : ''}"><span class="bullet"></span>${esc(t('loading' + i))}</li>`).join('')}</ol><div class="loader-slow" id="loader-slow" hidden><p>${esc(t('loaderSlow'))}</p><button type="button" class="btn btn-ghost btn-sm" data-action="retry">${esc(t('retry'))}</button></div></div>`;
+    app.innerHTML = `<div class="loader"><div class="spinner"></div><h2>${esc(t('loadingTitle'))}</h2><p class="loader-hint">${esc(t('loadingHint'))}</p><ol class="loader-steps" id="loader-steps">${[1, 2, 3, 4].map((i) => `<li class="${i === 1 ? 'on' : ''}"><span class="bullet"></span>${esc(t('loading' + i))}</li>`).join('')}</ol><div class="loader-slow" id="loader-slow" hidden><p>${esc(SLOW_TEXT)}</p><span class="slow-steps">① 서버 캐시 확인 → ② GenRank.com API v2 응답 대기 → ③ 배분표 계산 · 3초 이상 지연 시 표시</span><div style="margin-top:8px"><button type="button" class="btn btn-outline btn-sm" data-action="retry">${esc(t('retry'))}</button></div></div></div>`;
     clearInterval(state.loaderTimer);
     let i = 1;
     const started = Date.now();
+    let slowShown = false;
     state.loaderTimer = setInterval(() => {
       const items = $$('#loader-steps li'); if (!items.length) { clearInterval(state.loaderTimer); return; }
       i = Math.min(i + 1, items.length);
       items.forEach((li, idx) => li.classList.toggle('on', idx < i));
-      if (Date.now() - started > 12000) { const slow = $('#loader-slow'); if (slow) slow.hidden = false; }
+      if (!slowShown && Date.now() - started > SLOW_MS) { slowShown = true; const slow = $('#loader-slow'); if (slow) slow.hidden = false; const sb = document.getElementById('slow-banner'); if (sb) sb.hidden = false; }
     }, 650);
   }
   function stopLoader() { clearInterval(state.loaderTimer); state.loaderTimer = null; }
@@ -173,7 +212,7 @@
     const msg = errorMessage(err);
     const status = err && err.status;
     const hint = (status === 429 || status === 502 || status === 503 || status === 504 || status === 408 || status === 0 || (err && err.code === 'TIMEOUT')) ? T().errHint : '';
-    $('#app').innerHTML = `<div class="error-box"><div class="err-icon">${icon('alert', 'ic-20')}</div><h2>${esc(t('errorTitle'))}</h2><p>${esc(msg)} ${err && err.code ? `<span class="chip">${esc(err.code)}</span>` : ''}</p>${hint ? `<p class="answers-line">${esc(hint)}</p>` : ''}<div class="error-actions"><button class="btn btn-primary" data-action="retry">${icon('bolt')}${esc(t('retry'))}</button><button class="btn btn-ghost" data-action="home">${esc(t('backHome'))}</button></div></div>`;
+    $('#app').innerHTML = `<div class="error-box"><div class="err-icon">${icon('alert', 'ic-20')}</div><h2>${esc(t('errorTitle'))}</h2><p>${esc(msg)} ${err && err.code ? `<span class="chip">${esc(err.code)}</span>` : ''}</p>${hint ? `<p class="answers-line">${esc(hint)}</p>` : ''}<div class="error-actions"><button class="btn btn-primary" data-action="retry">${icon('bolt')}${esc(t('retry'))}</button><button class="btn btn-outline" data-action="home">${esc(t('backHome'))}</button></div></div>`;
   }
 
   // ------------------------------------------------------------------ header/footer lang
@@ -213,6 +252,8 @@
   function setLang(lang) {
     state.lang = LANGS.includes(lang) ? lang : 'ko';
     state.home = null;
+    state.allocCache = {};
+    state.allocRetry = null;
     try { localStorage.setItem('bl_lang', state.lang); } catch (e) { /* ignore */ }
     applyChrome();
   }
@@ -257,13 +298,16 @@
     else if (path === '/regions') { page = 'regions'; brand = p.get('brand') || null; }
     else if (p.get('brand')) { page = 'brand'; brand = p.get('brand'); cat = p.get('cat') || null; }
     else if (p.get('cat')) { page = 'category'; cat = p.get('cat'); }
-    return { page, brand, cat, comp: p.get('comp') || null, openq: p.get('openq') || null, lang: p.get('lang') || null, qslug };
+    return { page, brand, cat, comp: p.get('comp') || null, openq: p.get('openq') || null, lang: p.get('lang') || null, qslug,
+      budget: p.get('budget') || null, goal: p.get('goal') || null };
   }
 
   async function route() {
     stopLoader();
     const q = parseLoc();
     if (q.lang && LANGS.includes(q.lang)) setLang(q.lang);
+    if (q.budget) state.allocBudget = normBudget(q.budget);
+    if (q.goal) state.allocGoal = q.goal;
     applyChrome();
     if (q.page === 'brand' && q.brand) { await loadDiagnosis(q.brand, q.cat, q.comp, q.openq); }
     else if (q.page === 'category' && q.cat) { await loadCategory(q.cat); }
@@ -385,7 +429,7 @@
       </div>`).join('');
     const gaps = (d.source_gaps || []).map((g) => `<li><b>${esc(g.domain)}</b> <span class="badge-type">${esc(typeLabel(g.type))}</span> — ${esc(t('srcResponses', { n: nfmt(g.responses) }))} · ${esc(t('srcQuestions', { n: nfmt(g.questions) }))}${g.rivals && g.rivals.length ? ` · ${esc(t('briefRivals'))}: ${esc(g.rivals.map((r) => `${r.name} ${r.answers}`).join(', '))}` : ''}</li>`).join('');
     const plan = (d.weekly_plan || []).map((p) => `<li class="ssr-plan-item"><span class="plan-day">${esc(p.day)} ${esc(p.date_label)} ${esc(p.start)}</span><span class="rx-pri">P${esc(p.priority)}</span>
-        <div class="plan-body"><b>${esc(p.title)}</b><div class="plan-action">${esc(p.action)}</div>${p.evidence && p.evidence.length ? `<div class="plan-ev">${esc(t('rxEvidence'))}: ${esc(p.evidence.join(' · '))}</div>` : ''}</div></li>`).join('');
+        <div class="plan-body"><b>${esc(p.title)}</b>${p.budget_krw ? ` <span class="alloc-tag">${esc(state.lang === 'ko' ? '예산 ' : 'budget ')}${esc(p.budget_label || wonShort(p.budget_krw))}</span>` : ''}<div class="plan-action">${esc(p.action)}</div>${p.evidence && p.evidence.length ? `<div class="plan-ev">${esc(t('rxEvidence'))}: ${esc(p.evidence.join(' · '))}</div>` : ''}</div></li>`).join('');
     let regionHtml = '';
     if (rg.available) {
       const rows = (rg.regions || []).slice(0, 6).map((r) => `<tr><td class="heat-name">${esc(r.name)}</td><td><span class="chip">${esc(pct(r.rate_4w, 1))}</span></td><td class="${r.delta_pp > 0 ? 'delta-up' : 'delta-down'}">${esc((r.delta_pp > 0 ? '+' : '') + r.delta_pp + '%p')}</td><td>${esc(pct(r.week_rate, 1))}</td><td>${r.rank_in_region ? esc(t('rankOf', { r: r.rank_in_region, t: r.total_ranked })) : '—'}</td><td>${esc((r.top_entities && r.top_entities[0] && r.top_entities[0].name) || '—')}</td><td><a class="ext-mini" href="${esc(safeUrl(r.genrank_url))}" target="_blank" rel="noopener noreferrer">↗</a></td></tr>`).join('');
@@ -395,7 +439,6 @@
         <p class="answers-line"><a href="/regions?brand=${encodeURIComponent(b.slug || '')}">${esc(t('regionOpen'))} →</a></p>`;
     }
     return `
-      ${personaHtml(home.user_problem)}
       <article class="card section-body ssr-diag briefing-card">
         <div class="briefing-head">
           <div class="brand-identity">
@@ -423,8 +466,8 @@
         <div class="split-2" style="margin-top:16px">
           <div><div class="panel-title">${esc(t('srcGapTitle'))}</div><ul class="ssr-gap-list">${gaps || `<li>${esc(t('srcNoGap'))}</li>`}</ul></div>
           <div><div class="panel-title">${esc(t('calTitle'))}</div><p class="answers-line">${esc(t('calSub'))}</p>
-            <div class="ssr-actions"><a class="btn btn-primary btn-sm" href="${esc(safeHref(wl.calendar_ics))}">📅 ${esc(t('calBtn'))}</a>
-            <a class="btn btn-ghost btn-sm" href="${esc(safeHref(wl.brief_md))}">📄 ${esc(t('briefDownload'))}</a></div></div>
+            <div class="ssr-actions"><a class="btn btn-primary btn-sm" href="${esc(safeHref(wl.calendar_ics))}">${esc(t('calBtn'))}</a>
+            <a class="btn btn-outline btn-sm" href="${esc(safeHref(wl.brief_md))}">${esc(t('briefDownload'))}</a></div></div>
         </div>
         <div class="panel-title" style="margin-top:18px">${esc(state.lang === 'ko' ? '이번 주 실행 플랜 (화~금)' : 'This week\'s execution plan (Tue–Fri)')}</div>
         <ol class="ssr-plan">${plan}</ol>
@@ -433,51 +476,258 @@
       </article>`;
   }
 
+  // ------------------------------------------------------------------ allocator (AI 검색 마케팅 예산·지역·매체 배분 시뮬레이터)
+  function normBudget(v) {
+    const raw = Math.round(Number(String(v == null ? '' : v).replace(/[^0-9]/g, '')));
+    if (!raw || isNaN(raw)) return 2000000;
+    return Math.max(100000, Math.min(50000000, raw));
+  }
+
+  function allocControlsHtml(a) {
+    const ko = state.lang === 'ko';
+    const budget = Number(a.budget_krw) || state.allocBudget || 2000000;
+    const goal = a.goal || state.allocGoal || 'sources';
+    const presets = a.budget_presets || [];
+    const goals = a.goals || [];
+    const chips = presets.map((p) => `<a class="alloc-chip${Number(p.value) === budget ? ' on' : ''}" href="?budget=${p.value}&goal=${encodeURIComponent(goal)}#allocator" data-action="alloc-budget" data-budget="${p.value}">${esc(p.label)}</a>`).join('');
+    const goalHtml = goals.map((g) => {
+      const sh = g.shares || {};
+      const shTxt = ko
+        ? `매체 ${Math.round((sh.channels || 0) * 100)}% · 지역 ${Math.round((sh.regions || 0) * 100)}% · 역전 ${Math.round((sh.rivals || 0) * 100)}%`
+        : `media ${Math.round((sh.channels || 0) * 100)}% · regions ${Math.round((sh.regions || 0) * 100)}% · rivals ${Math.round((sh.rivals || 0) * 100)}%`;
+      return `<a class="alloc-goal${g.id === goal ? ' on' : ''}" href="?budget=${budget}&goal=${encodeURIComponent(g.id)}#allocator" data-action="alloc-goal" data-goal="${esc(g.id)}"><b>${esc(g.label)}</b><span>${esc(shTxt)}</span></a>`;
+    }).join('');
+    return `
+      <div class="alloc-controls" role="group" aria-label="${esc(ko ? '주간 예산·목표 입력' : 'Weekly budget and goal')}">
+        <div class="alloc-ctrl">
+          <span class="alloc-ctrl-label">${esc(ko ? '주간 마케팅 예산 (원)' : 'Weekly marketing budget (KRW)')}</span>
+          <div class="alloc-presets">${chips}</div>
+          <div class="alloc-slider">
+            <input type="range" id="alloc-range" min="500000" max="5000000" step="100000" value="${clamp(budget, 500000, 5000000)}" aria-label="${esc(ko ? '주간 예산 슬라이더' : 'Budget slider')}" data-alloc-range>
+            <label class="alloc-num-wrap"><input type="number" id="alloc-budget" min="100000" max="50000000" step="100000" value="${budget}" inputmode="numeric" aria-label="${esc(ko ? '주간 예산 직접 입력' : 'Budget input')}" data-alloc-number><span>${esc(ko ? '원' : 'KRW')}</span></label>
+          </div>
+        </div>
+        <div class="alloc-ctrl">
+          <span class="alloc-ctrl-label">${esc(ko ? '목표' : 'Goal')}</span>
+          <div class="alloc-goals">${goalHtml}</div>
+        </div>
+      </div>`;
+  }
+
+  function allocReportHtml(a) {
+    const ko = state.lang === 'ko';
+    const budget = Number(a.budget_krw) || 0;
+    const buckets = (a.buckets || []).filter((b) => (b.amount_krw || 0) > 0 || b.active);
+    const channels = a.channels || [];
+    const regions = a.regions || [];
+    const rivals = a.rival_questions || [];
+    const bdesc = ko ? {
+      channels: 'AI 답변이 인용하지만 우리 답변엔 없는 도메인에 콘텐츠·제휴를 집행',
+      regions: '4주 노출률이 0%로 밀린 약세 상권 질문에 로컬 콘텐츠·지도 리뷰를 집행',
+      rivals: '경쟁사가 앞선 공백·열세 질문을 뒤집는 비교 콘텐츠를 집행'
+    } : {
+      channels: 'Content and partnerships on domains AI cites but our answers do not',
+      regions: 'Local content and map reviews for weak high-street questions stuck at 0%',
+      rivals: 'Comparison content to flip gap/behind questions where a rival leads'
+    };
+    const brandSlug = (a.brand && a.brand.slug) || '';
+    const catKey = (a.category && a.category.key) || '';
+    const goalId = a.goal || 'sources';
+    const q = encodeURIComponent(brandSlug);
+    let h = '';
+    // 01 총괄
+    h += `<div class="alloc-block"><div class="alloc-block-head"><span class="alloc-idx">01</span><h3>${esc(ko ? '예산 배분 총괄' : 'Allocation summary')}</h3><span class="alloc-note">${esc(ko ? '합계' : 'Total')} ${esc(wonFmt(budget))} = 100%</span></div>`;
+    h += `<div class="table-scroll"><table class="alloc-table alloc-summary-table"><thead><tr><th>${esc(ko ? '버킷' : 'Bucket')}</th><th class="num">${esc(ko ? '비중' : 'Share')}</th><th class="num">${esc(ko ? '배분 금액' : 'Amount')}</th><th class="num">${esc(ko ? '집행 대상' : 'Targets')}</th><th>${esc(ko ? '집행 내용' : 'What it buys')}</th></tr></thead><tbody>`;
+    buckets.forEach((b, i) => {
+      const cnt = Number(b.count) || 0;
+      const unit = ko ? (b.id === 'channels' ? '개 도메인' : b.id === 'regions' ? '개 상권' : '개 질문') : (b.id === 'channels' ? 'domains' : b.id === 'regions' ? 'regions' : 'questions');
+      h += `<tr><td><span class="alloc-swatch sw-${i + 1}"></span><b>${esc(b.label)}</b></td><td class="num">${Number(b.share_pct || 0).toFixed(1)}%</td><td class="num strong">${esc(wonFmt(b.amount_krw))}</td><td class="num">${cnt}${unit}</td><td class="alloc-desc">${esc(bdesc[b.id] || '')}</td></tr>`;
+    });
+    h += `</tbody><tfoot><tr><td><b>${esc(ko ? '합계' : 'Total')}</b></td><td class="num">100%</td><td class="num strong">${esc(wonFmt(budget))}</td><td colspan="2"></td></tr></tfoot></table></div>`;
+    h += '<div class="alloc-bars" aria-hidden="true">' + buckets.filter((b) => (b.share_pct || 0) > 0).map((b, i) => `<div class="alloc-bar bar-${i + 1}" style="width:${Number(b.share_pct || 0).toFixed(1)}%"><span>${esc(b.label)} ${Math.round(b.share_pct || 0)}%</span></div>`).join('') + '</div></div>';
+    // 02 매체
+    h += `<div class="alloc-block"><div class="alloc-block-head"><span class="alloc-idx">02</span><h3>${esc(ko ? '매체별 집행 금액 — 빠진 출처 도메인 쟁탈 ROI' : 'Spend by media domain — missing-source capture ROI')}</h3><span class="alloc-note">GET /categories/${esc(catKey)}/citations · GET /entities/${esc(brandSlug)}/graph</span></div>`;
+    if (channels.length) {
+      h += `<div class="table-scroll"><table class="alloc-table"><thead><tr><th class="num">#</th><th>${esc(ko ? '도메인' : 'Domain')}</th><th class="num">ROI</th><th class="num">${esc(ko ? '인용 응답' : 'Cited answers')}</th><th class="num">${esc(ko ? '인용 질문' : 'Cited Qs')}</th><th class="num">${esc(ko ? '경쟁사 인용' : 'Rival cites')}</th><th class="num">${esc(ko ? '비중' : 'Share')}</th><th class="num">${esc(ko ? '집행 금액' : 'Spend')}</th><th>GenRank.com</th></tr></thead><tbody>`;
+      channels.forEach((c) => {
+        h += `<tr><td class="num">${Number(c.rank) || 0}</td><td><b class="alloc-domain">${esc(c.domain)}</b> <span class="badge-type">${esc(c.type_label || typeLabel(c.type))}</span><div class="alloc-row-note">${esc(c.rationale || '')}</div></td><td class="num">${Number(c.roi_score || 0).toFixed(1)}</td><td class="num">${Number(c.citations_responses) || 0}</td><td class="num">${Number(c.citations_questions) || 0}</td><td class="num">${Number(c.rival_answers) || 0}</td><td class="num">${Number(c.share_pct || 0).toFixed(1)}%</td><td class="num strong">${esc(wonFmt(c.amount_krw))}</td><td><a class="ext-mini" href="${esc(safeUrl(c.genrank_url))}" target="_blank" rel="noopener noreferrer">${esc(ko ? '질문 보기' : 'View')} ↗</a></td></tr>`;
+      });
+      h += '</tbody></table></div>';
+    } else {
+      h += `<p class="answers-line">${esc(ko ? '이번 주 빠진 출처 도메인이 없어 매체 예산은 다른 버킷에 배분했습니다.' : 'No missing source domains; this bucket was reallocated.')}</p>`;
+    }
+    h += '</div>';
+    // 03 지역
+    h += `<div class="alloc-block"><div class="alloc-block-head"><span class="alloc-idx">03</span><h3>${esc(ko ? '지역 타깃 배분 — 약세 상권' : 'Regional target spend — weak high streets')}</h3><span class="alloc-note">GET /regions · GET /questions/results · GET /entities/${esc(brandSlug)}</span></div>`;
+    if (regions.length) {
+      h += `<div class="table-scroll"><table class="alloc-table"><thead><tr><th class="num">#</th><th>${esc(ko ? '지역' : 'Region')}</th><th class="num">${esc(ko ? '우리 4주 노출률' : 'Our 4w vis.')}</th><th class="num">${esc(ko ? '전국 대비' : 'vs national')}</th><th>${esc(ko ? '지역 1위' : 'Regional #1')}</th><th>${esc(ko ? '타깃 질문' : 'Target question')}</th><th class="num">${esc(ko ? '비중' : 'Share')}</th><th class="num">${esc(ko ? '지역 예산' : 'Region budget')}</th><th>GenRank.com</th></tr></thead><tbody>`;
+      regions.forEach((r) => {
+        const delta = Number(r.delta_pp) || 0;
+        h += `<tr><td class="num">${Number(r.rank) || 0}</td><td class="heat-name"><b>${esc(r.name)}</b></td><td class="num">${esc(pct(r.rate_4w, 1))}</td><td class="num ${delta < 0 ? 'delta-down' : 'delta-up'}">${delta > 0 ? '+' : ''}${delta.toFixed(1)}%p</td><td>${esc(r.top_rival || '—')}</td><td class="alloc-q">${esc(r.question_text || '—')}</td><td class="num">${Number(r.share_pct || 0).toFixed(1)}%</td><td class="num strong">${esc(wonFmt(r.amount_krw))}</td><td><a class="ext-mini" href="${esc(safeUrl(r.genrank_url))}" target="_blank" rel="noopener noreferrer">${esc(ko ? '질문 보기' : 'View')} ↗</a></td></tr>`;
+      });
+      h += '</tbody></table></div>';
+    } else {
+      h += `<p class="answers-line">${esc(ko ? '지역 질문 데이터가 없어 지역 예산은 다른 버킷에 배분했습니다.' : 'No regional data; this bucket was reallocated.')}</p>`;
+    }
+    h += '</div>';
+    // 04 경쟁사 역전
+    h += `<div class="alloc-block"><div class="alloc-block-head"><span class="alloc-idx">04</span><h3>${esc(ko ? '경쟁사 역전 질문 공략' : 'Rival-overtake question pushes')}</h3><span class="alloc-note">${esc(ko ? '질문별 승패 · 4주 노출률' : 'Question verdicts · 4w visibility')}</span></div>`;
+    if (rivals.length) {
+      h += `<div class="table-scroll"><table class="alloc-table"><thead><tr><th class="num">#</th><th>${esc(ko ? '질문' : 'Question')}</th><th>${esc(ko ? '판정' : 'Verdict')}</th><th>${esc(ko ? '우리 vs 경쟁사' : 'Us vs rival')}</th><th class="num">${esc(ko ? '비중' : 'Share')}</th><th class="num">${esc(ko ? '공략 예산' : 'Push budget')}</th><th>GenRank.com</th></tr></thead><tbody>`;
+      rivals.forEach((r) => {
+        const v = r.verdict || '';
+        h += `<tr><td class="num">${Number(r.rank) || 0}</td><td><a class="alloc-q-link" href="${esc(safeHref(r.page_url || '#'))}">${esc(r.text)}</a></td><td><span class="verdict v-${esc(v)}">${esc(r.verdict_label || t('verdict_' + v))}</span></td><td class="alloc-vs">${esc(ko ? '우리 ' : 'us ')}<b>${esc(pct(r.ours, 1))}</b> vs ${esc(r.rival_name || '—')} <b>${esc(pct(r.rival_inclusion, 1))}</b></td><td class="num">${Number(r.share_pct || 0).toFixed(1)}%</td><td class="num strong">${esc(wonFmt(r.amount_krw))}</td><td><a class="ext-mini" href="${esc(safeUrl(r.genrank_url))}" target="_blank" rel="noopener noreferrer">${esc(ko ? '질문 보기' : 'View')} ↗</a></td></tr>`;
+      });
+      h += '</tbody></table></div>';
+    } else {
+      h += `<p class="answers-line">${esc(ko ? '열세·공백 질문이 없어 역전 예산은 다른 버킷에 배분했습니다.' : 'No losing/gap questions; this bucket was reallocated.')}</p>`;
+    }
+    h += '</div>';
+    // 산출물 + 계산식
+    h += `<div class="alloc-actions">
+      <a class="btn btn-primary" href="/api/calendar.ics?brand=${q}&amp;language=${state.lang}&amp;budget=${budget}&amp;goal=${encodeURIComponent(goalId)}">${esc(ko ? '주간 실행 캘린더(.ics) — 배분 예산·지역 타깃 반영' : 'Weekly calendar (.ics) — with budget & regions')}</a>
+      <a class="btn btn-outline" href="/api/brief?brand=${q}&amp;language=${state.lang}&amp;budget=${budget}&amp;goal=${encodeURIComponent(goalId)}&amp;format=md">${esc(ko ? '매체별 PR·콘텐츠 브리프(.md) — 예산 반영' : 'Media & PR brief (.md) — with budget')}</a>
+      <a class="btn btn-text" href="/regions?brand=${q}">${esc(ko ? '지역 상권 전체 표 보기 →' : 'All regions →')}</a>
+    </div>`;
+    const fm = a.formula || {};
+    h += `<p class="alloc-formula"><b>${esc(ko ? '계산식' : 'Formula')}</b> — ${esc(ko ? '매체 ROI: ' : 'Media ROI: ')}${esc(fm.channel_roi || '')} · ${esc(ko ? '지역 우선도: ' : 'Region severity: ')}${esc(fm.region_severity || '')} · ${esc(ko ? '질문 공략: ' : 'Question push: ')}${esc(fm.rival_weight || '')}. ${esc(ko ? '한 항목에 예산의 50%를 넘기지 않습니다. 데이터: ' : 'No single item takes more than 50%. Data: ')}${esc((a.inputs_used || []).join(' · '))} — ${esc(ko ? '출처: GenRank.com API v2' : 'Source: GenRank.com API v2')}</p>`;
+    return h;
+  }
+
+  function allocatorHtml(a) {
+    if (!a || !a.available) return '';
+    const ko = state.lang === 'ko';
+    const budget = Number(a.budget_krw) || state.allocBudget || 2000000;
+    const goal = a.goal || state.allocGoal || 'sources';
+    return `<section class="alloc" id="allocator" data-brand="${esc((a.brand && a.brand.slug) || '')}" data-budget="${budget}" data-goal="${esc(goal)}">
+      <header class="alloc-head">
+        <div class="kicker">ALLOCATOR — WEEKLY MARKETING BUDGET ALLOCATION</div>
+        <h2 class="alloc-title">${esc((a.brand && a.brand.name) || '')} · ${esc(ko ? '주간 예산' : 'weekly budget')} ${esc(a.budget_label || wonShort(budget))} ${esc(ko ? '배분표' : 'allocation')}</h2>
+        <p class="alloc-sub"><b>${esc(ko ? '목표' : 'Goal')}:</b> ${esc(a.goal_label || '')} — ${esc(a.goal_desc || '')} <span class="alloc-meta">${esc(ko ? '측정 주 ' : 'Week ')}${esc(a.week_label_full || a.week_label || '')} · ${esc(ko ? '출처: GenRank.com API v2' : 'Source: GenRank.com API v2')}</span></p>
+      </header>
+      ${allocControlsHtml(a)}
+      <div class="alloc-report" id="allocator-report">${allocReportHtml(a)}</div>
+    </section>`;
+  }
+
+  function updateAside(a) {
+    const aside = document.querySelector('.front-aside');
+    if (!aside || !a) return;
+    const ko = state.lang === 'ko';
+    const buckets = (a.buckets || []).filter((b) => (b.amount_krw || 0) > 0);
+    const tb = aside.querySelector('tbody');
+    if (tb) tb.innerHTML = buckets.map((b, i) => `<tr><th><span class="alloc-swatch sw-${i + 1}"></span>${esc(b.label)}</th><td class="num"><b>${esc(wonFmt(b.amount_krw))}</b></td><td class="num muted">${Math.round(b.share_pct || 0)}%</td></tr>`).join('');
+    const tfb = aside.querySelector('tfoot td b'); if (tfb) tfb.textContent = wonFmt(a.budget_krw);
+    const nm = aside.querySelector('.aside-head b'); if (nm) nm.textContent = (a.brand && a.brand.name) || '';
+    const ft = aside.querySelector('.aside-foot');
+    if (ft) ft.innerHTML = `${esc(ko ? '매체 ' : '')}${(a.channels || []).length}${esc(ko ? '곳 · 지역 ' : ' channels · ')}${(a.regions || []).length}${esc(ko ? '곳 · 질문 ' : ' regions · ')}${(a.rival_questions || []).length}${esc(ko ? '개에 배분' : ' questions')} · <a href="#allocator">${esc(ko ? '배분표 내려가기 ↓' : 'See allocation ↓')}</a>`;
+  }
+
+  // 예산·목표가 바뀌면 /api/allocate 로 실시간 재계산 (GenRank.com API v2 계산, 서버 진단 캐시 사용)
+  async function updateAllocation(brandSlug, budget, goal, rootSel) {
+    const root = document.querySelector(rootSel || '#allocator-root') || document.querySelector('#allocator');
+    if (!root) return;
+    budget = normBudget(budget);
+    const key = [brandSlug, budget, goal, state.lang].join('|');
+    state.allocBudget = budget; state.allocGoal = goal;
+    const apply = (a) => {
+      root.innerHTML = allocatorHtml(a);
+      if (state.view === 'home') {
+        const p = new URLSearchParams(location.search);
+        p.set('budget', String(budget)); p.set('goal', goal);
+        try { history.replaceState(null, '', location.pathname + '?' + p.toString() + location.hash); } catch (e) { /* ignore */ }
+        updateAside(a);
+      }
+    };
+    if (state.allocCache[key]) { apply(state.allocCache[key]); return; }
+    root.querySelectorAll('.alloc-chip').forEach((el) => el.classList.toggle('on', Number(el.getAttribute('data-budget')) === budget));
+    root.querySelectorAll('.alloc-goal').forEach((el) => el.classList.toggle('on', el.getAttribute('data-goal') === goal));
+    const report = root.querySelector('#allocator-report');
+    if (report) report.innerHTML = `<div class="modal-loading"><div class="spinner sm"></div>${esc(state.lang === 'ko' ? '배분표를 다시 계산하는 중…' : 'Recalculating the allocation…')}</div>`;
+    try {
+      const a = await api('allocate', { brand: brandSlug, budget, goal, language: state.lang });
+      state.allocCache[key] = a;
+      state.allocRetry = null;
+      apply(a);
+    } catch (e) {
+      state.allocRetry = { brandSlug, budget, goal, rootSel: rootSel || '#allocator-root' };
+      if (report) report.innerHTML = `<div class="error-box"><div class="err-icon">${icon('alert', 'ic-20')}</div><h3>${esc(t('errorTitle'))}</h3><p>${esc(errorMessage(e))}</p><div class="error-actions"><button class="btn btn-primary" data-action="alloc-retry">${esc(t('retry'))}</button></div></div>`;
+    }
+  }
+
+  function frontPageHtml(budget, goalLabel, home) {
+    const ko = state.lang === 'ko';
+    const up = (home && home.user_problem) || {};
+    const wk = (home && home.week_info) || {};
+    const alloc = (home && home.allocation) || {};
+    const buckets = (alloc.buckets || []).filter((b) => (b.amount_krw || 0) > 0);
+    const asideRows = buckets.map((b, i) => `<tr><th><span class="alloc-swatch sw-${i + 1}"></span>${esc(b.label)}</th><td class="num"><b>${esc(wonFmt(b.amount_krw))}</b></td><td class="num muted">${Math.round(b.share_pct || 0)}%</td></tr>`).join('');
+    const demoName = (alloc.brand && alloc.brand.name) || (home && home.demo_brand) || '';
+    const counts = `${(alloc.channels || []).length}/${(alloc.regions || []).length}/${(alloc.rival_questions || []).length}`;
+    return `
+      <section class="frontpage">
+        <div class="frontpage-main">
+          <div class="kicker">${esc(t('heroEyebrow'))} · ${esc(ko ? '측정 주 ' : 'Week ')}${esc(wk.label_full || wk.label || '')}</div>
+          <h1 class="front-title">${t('frontTitle', { budget: wonShort(budget), goal: esc(goalLabel) })}</h1>
+          <p class="front-lede"><b>${esc(t('personaWho'))}</b> ${esc(up.who || '')} &nbsp;·&nbsp; <b>${esc(t('personaWhen'))}</b> ${esc(up.when || '')}</p>
+          <p class="front-lede-sub">${t('frontLedeSub')}</p>
+          <div class="search-wrap" id="home-search">
+            <div class="search-box">
+              ${icon('search', 'ic-20')}
+              <input type="text" id="home-search-input" autocomplete="off" spellcheck="false" placeholder="${esc(t('searchPlaceholder'))}" aria-label="${esc(t('searchPlaceholder'))}">
+              <button type="button" class="btn btn-primary" id="home-search-btn">${icon('search')}<span class="long">${esc(t('searchBtn'))}</span></button>
+            </div>
+            <div class="suggest hidden" role="listbox"></div>
+          </div>
+          <ul class="front-facts">
+            <li><span>${esc(t('factWeek'))}</span><b>${esc(wk.label_full || wk.label || '—')}</b></li>
+            <li><span>${esc(t('factScenario'))}</span><b>${esc(demoName)} · ${esc(wonShort(budget))} · ${esc(goalLabel)}</b></li>
+            <li><span>${esc(t('factSource'))}</span><b>${esc(t('factSourceVal'))}</b></li>
+          </ul>
+        </div>
+        <aside class="front-aside">
+          <div class="aside-head"><span>${esc(t('asideHead'))}</span><b>${esc(demoName)}</b></div>
+          <table class="aside-table"><tbody>${asideRows}</tbody>
+            <tfoot><tr><th>${esc(t('allocTotal'))}</th><td class="num"><b>${esc(wonFmt(budget))}</b></td><td class="num muted">100%</td></tr></tfoot></table>
+          <p class="aside-foot">${esc(ko ? '매체 ' : '')}${counts.split('/')[0]}${esc(ko ? '곳 · 지역 ' : ' channels · ')}${counts.split('/')[1]}${esc(ko ? '곳 · 질문 ' : ' regions · ')}${counts.split('/')[2]}${esc(ko ? '개에 배분' : ' questions')} · <a href="#allocator">${esc(ko ? '배분표 내려가기 ↓' : 'See allocation ↓')}</a></p>
+        </aside>
+      </section>`;
+  }
+
   async function renderHome(force) {
     stopLoader();
     state.view = 'home'; state.brand = null; state.cat = null; state.data = null;
     const app = $('#app');
     const ssrHome = (window.__SSR__ && window.__SSR__.home) || null;
     if (!state.home && ssrHome && ssrHome.language === state.lang) state.home = ssrHome;
-    const up = (state.home && state.home.user_problem) || {};
+    if (!state.home) {
+      try { state.home = await api('home', { language: state.lang }); }
+      catch (e) { renderError(e); return; }
+    }
+    const home = state.home || {};
+    const up = home.user_problem || {};
+    const budget = state.allocBudget;
+    const goal = state.allocGoal;
+    const alloc0 = home.allocation || null;
+    const goals = (alloc0 && alloc0.goals) || [];
+    const goalLabel = (goals.find((g) => g.id === goal) || {}).label || (state.lang === 'ko' ? '빠진 출처 메우기' : 'Fill missing sources');
+    const allocHtml = alloc0 && Number(alloc0.budget_krw) === budget && alloc0.goal === goal
+      ? allocatorHtml(alloc0)
+      : (alloc0 ? allocatorHtml(alloc0) : `<div class="card" style="padding:20px;color:var(--muted)"><div class="spinner sm" style="display:inline-block;vertical-align:middle;margin-right:8px"></div>${esc(t('loadingTitle'))}</div>`);
     app.innerHTML = `
-      <section class="hero">
-        <div class="hero-inner">
-          <div class="hero-copy">
-            <span class="hero-eyebrow"><span class="pulse"></span>${esc(t('heroEyebrow'))}</span>
-            <h1 class="hero-title">${t('heroTitle')}</h1>
-            <p class="hero-sub">${esc(t('heroSub'))}</p>
-            ${up.who ? `<div class="hero-persona"><span>👤 ${esc(up.who)}</span><span>🕘 ${esc(up.when)}</span><span>⏱ ${esc(state.lang === 'ko' ? '2시간 → 30초 주간 실행 브리핑' : '2 hours → 30-second briefing')}</span></div>` : ''}
-            <div class="search-wrap" id="home-search">
-              <div class="search-box">
-                ${icon('search', 'ic-20')}
-                <input type="text" id="home-search-input" autocomplete="off" spellcheck="false" placeholder="${esc(t('searchPlaceholder'))}" aria-label="${esc(t('searchPlaceholder'))}">
-                <button type="button" class="btn btn-primary" id="home-search-btn">${icon('search')}<span class="long">${esc(t('searchBtn'))}</span></button>
-              </div>
-              <div class="suggest hidden" role="listbox"></div>
-            </div>
-            <div class="hero-meta">
-              <span>${icon('spark')}${esc(t('heroMeta1'))}</span>
-              <span>${icon('shield')}${esc(t('heroMeta2'))}</span>
-              <span>${icon('bolt')}${esc(t('heroMeta3'))}</span>
-            </div>
-          </div>
-          <div class="hero-art" aria-hidden="true">${heroArt()}</div>
-        </div>
-      </section>
+      ${frontPageHtml(budget, goalLabel, home)}
+      <section class="container alloc-wrap" id="allocator-root">${allocHtml}</section>
       <section class="home-section container">
         ${up.line ? `<div class="persona-banner"><span class="pulse"></span><b>${esc(up.who || '')}</b> — ${esc(up.line)}</div>` : ''}
-        <div class="block-head"><div><h2 class="block-title">${esc(t('briefingTitle'))}</h2><p class="block-sub">${esc(t('briefingSub'))}</p></div></div>
+        <div class="block-head"><div><div class="kicker">DIAGNOSIS</div><h2 class="block-title">${esc(t('briefingTitle'))}</h2><p class="block-sub">${esc(t('briefingSub'))}</p></div></div>
         <div id="briefing-body"><div class="card" style="padding:20px;color:var(--muted)"><div class="spinner sm" style="display:inline-block;vertical-align:middle;margin-right:8px"></div>${esc(t('loadingTitle'))}</div></div>
       </section>
       <section class="home-section container">
-        <div class="block-head">
-          <div><h2 class="block-title">${esc(t('presetsTitle'))}</h2><p class="block-sub">${esc(t('presetsSub'))}</p></div>
-        </div>
+        <div class="block-head"><div><div class="kicker">EXPLORE</div><h2 class="block-title">${esc(t('presetsTitle'))}</h2><p class="block-sub">${esc(t('presetsSub'))}</p></div></div>
         <div class="preset-grid" id="preset-grid"><div class="card" style="padding:20px;color:var(--muted);grid-column:1/-1">${esc(t('presetsLoading'))}</div></div>
       </section>
       <section class="home-section tight container">
-        <div class="block-head"><div><h2 class="block-title">${esc(t('stepsTitle'))}</h2></div></div>
+        <div class="block-head"><div><div class="kicker">HOW IT WORKS</div><h2 class="block-title">${esc(t('stepsTitle'))}</h2></div></div>
         <div class="steps-grid">
           ${[1, 2, 3].map((i) => `<div class="step-card" data-step="${i}"><h3>${esc(t('step' + i + 'Title'))}</h3><p>${esc(t('step' + i + 'Desc'))}</p></div>`).join('')}
         </div>
@@ -502,15 +752,22 @@
     $('#home-search-btn').addEventListener('click', submit);
     $('#cta-search').addEventListener('click', () => { input.focus(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
 
-    // 이번 주 브리핑 (서버 SSR 데이터가 있으면 바로 렌더)
+    // URL ?budget=&goal= 이 기본 시나리오와 다르면 /api/allocate 로 즉시 재계산
+    if (alloc0) {
+      if (Number(alloc0.budget_krw || 2000000) !== budget || (alloc0.goal || 'sources') !== goal) {
+        updateAllocation(home.demo_brand || (alloc0.brand && alloc0.brand.slug) || '', budget, goal, '#allocator-root');
+      }
+    }
+
+    // 이번 주 진단 요약 (서버 SSR 데이터가 있으면 바로 렌더)
     const briefing = async () => {
       const body = $('#briefing-body'); if (!body) return;
       try {
-        let home = state.home;
-        if (!home || force) { home = await api('home', { language: state.lang }); state.home = home; }
-        if (home && home.week_info) updateWeekBadge(home.week_info);
+        let hm = state.home;
+        if (!hm || force) { hm = await api('home', { language: state.lang }); state.home = hm; }
+        if (hm && hm.week_info) updateWeekBadge(hm.week_info);
         const el = $('#briefing-body'); if (!el) return;
-        el.innerHTML = briefingHtml(home);
+        el.innerHTML = briefingHtml(hm);
       } catch (e) {
         const el = $('#briefing-body'); if (!el) return;
         el.innerHTML = `<div class="error-box"><div class="err-icon">${icon('alert', 'ic-20')}</div><h3>${esc(t('errorTitle'))}</h3><p>${esc(errorMessage(e))}</p><p class="answers-line">${esc(t('errHint'))}</p><div class="error-actions"><button class="btn btn-primary" data-action="retry">${icon('bolt')}${esc(t('retry'))}</button></div></div>`;
@@ -535,46 +792,13 @@
           <div class="preset-leaders">${leaders.map((l) => `<button type="button" class="preset-brand ${leaders[0] === l ? 'top' : ''}" data-action="diagnose-brand" data-slug="${esc(l.slug)}" data-cat="${esc(p.key)}" title="${esc(l.name)}">${leaders[0] === l ? icon('trophy') : ''}${esc(l.name)}</button>`).join('')}</div>
           <div class="preset-actions">
             <button type="button" class="btn btn-primary" data-action="diagnose-brand" data-slug="${esc(p.brand.slug)}" data-cat="${esc(p.key)}">${esc(t('presetDiagnose', { brand: p.brand.name }))}</button>
-            <button type="button" class="btn btn-ghost" data-action="category" data-key="${esc(p.key)}">${esc(t('presetCategory'))}</button>
+            <button type="button" class="btn btn-outline" data-action="category" data-key="${esc(p.key)}">${esc(t('presetCategory'))}</button>
           </div>
         </article>`;
       }).join('');
     } catch (e) {
       const grid = $('#preset-grid'); if (grid) grid.innerHTML = `<div class="card" style="padding:20px;color:var(--muted);grid-column:1/-1">${esc(t('presetsFail'))} ${esc(errorMessage(e))}</div>`;
     }
-  }
-
-  function heroArt() {
-    // 장식용 레이더/네트워크 그래픽 (실제 데이터와 무관한 일러스트)
-    const pts = [[300, 120, 9], [120, 190, 7], [320, 270, 8], [150, 320, 6], [250, 200, 12], [360, 190, 5], [210, 95, 5], [90, 260, 4]];
-    const edges = [[0, 4], [1, 4], [2, 4], [3, 4], [4, 5], [4, 6], [1, 3], [0, 7], [2, 5], [6, 0]];
-    return `<svg viewBox="0 0 430 430" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <radialGradient id="hg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#4f5bd5" stop-opacity=".55"/><stop offset="1" stop-color="#14182f" stop-opacity="0"/></radialGradient>
-        <linearGradient id="hl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb020"/><stop offset="1" stop-color="#f97316"/></linearGradient>
-      </defs>
-      <circle cx="215" cy="215" r="200" fill="url(#hg)"/>
-      <g fill="none" stroke="rgba(255,255,255,.14)" stroke-width="1.2">
-        <circle cx="215" cy="215" r="70"/><circle cx="215" cy="215" r="125"/><circle cx="215" cy="215" r="180"/>
-      </g>
-      <g class="orbit" fill="none" stroke="rgba(255,176,32,.35)" stroke-width="1.6" stroke-dasharray="4 9">
-        <circle cx="215" cy="215" r="152"/>
-      </g>
-      <g stroke="rgba(148,163,255,.45)" stroke-width="1.6">
-        ${edges.map(([a, b]) => `<line x1="${pts[a][0]}" y1="${pts[a][1]}" x2="${pts[b][0]}" y2="${pts[b][1]}"/>`).join('')}
-      </g>
-      ${pts.map((p, i) => i === 4
-        ? `<circle cx="${p[0]}" cy="${p[1]}" r="20" fill="url(#hl)" opacity=".22"/><circle cx="${p[0]}" cy="${p[1]}" r="12" fill="url(#hl)"/>`
-        : `<circle cx="${p[0]}" cy="${p[1]}" r="${p[2]}" fill="${i % 3 === 0 ? '#60a5fa' : '#c7d2fe'}" opacity=".92"/>`).join('')}
-      <g font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#dfe5ff">
-        <text x="262" y="112">ChatGPT</text><text x="40" y="176">Gemini</text><text x="336" y="286">Claude</text><text x="92" y="344">Naver AI</text><text x="286" y="192">Google AI</text>
-      </g>
-      <g transform="translate(315,350)">
-        <rect x="0" y="0" width="104" height="46" rx="12" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.18)"/>
-        <text x="12" y="19" font-family="system-ui, sans-serif" font-size="9.5" font-weight="700" fill="#aeb8e6">SOURCE</text>
-        <text x="12" y="35" font-family="system-ui, sans-serif" font-size="12.5" font-weight="800" fill="#ffffff">GenRank.com</text>
-      </g>
-    </svg>`;
   }
 
   // ------------------------------------------------------------------ diagnosis: load & render
@@ -591,6 +815,9 @@
       stopLoader();
       state.data = d;
       state.comps = (d.competitors || []).map((c) => c.slug);
+      const al0 = d.allocation || {};
+      state.allocBudget = Number(al0.budget_krw) || 2000000;
+      state.allocGoal = al0.goal || 'sources';
       updateWeekBadge(d.week_info);
       const ss0 = d.brand.score_summary || {};
       setMeta({
@@ -714,6 +941,16 @@
         </div>
         ${partialHtml}
 
+        <section class="section" id="sec-alloc">
+          <div class="section-head">
+            <div>
+              <div class="section-title"><span class="num">00</span>${esc(t('allocSectionTitle'))}</div>
+              <p class="section-sub">${esc(t('allocSectionSub'))}</p>
+            </div>
+          </div>
+          <div id="allocator-root">${allocatorHtml(d.allocation)}</div>
+        </section>
+
         <section class="section" id="sec-comp">
           <div class="section-head">
             <div>
@@ -821,14 +1058,14 @@
     const items = plan.map((p) => `<li class="ssr-plan-item">
         <span class="plan-day">${esc(p.day)} ${esc(p.date_label)} ${esc(p.start)}</span>
         <span class="rx-pri">P${esc(p.priority)}</span>
-        <div class="plan-body"><b>${esc(p.title)}</b><div class="plan-action">${esc(p.action)}</div>
+        <div class="plan-body"><b>${esc(p.title)}</b>${p.budget_krw ? ` <span class="alloc-tag">${esc(state.lang === 'ko' ? '예산 ' : 'budget ')}${esc(p.budget_label || wonShort(p.budget_krw))}</span>` : ''}<div class="plan-action">${esc(p.action)}</div>
         ${p.evidence && p.evidence.length ? `<div class="plan-ev">${esc(t('rxEvidence'))}: ${esc(p.evidence.join(' · '))}</div>` : ''}
         <div class="plan-links">${p.site_link ? `<a href="${esc(p.site_link)}">${esc(t('detailBtn'))}</a>` : ''}${p.genrank_url ? `${p.site_link ? ' · ' : ''}<a href="${esc(safeUrl(p.genrank_url))}" target="_blank" rel="noopener noreferrer">GenRank.com ↗</a>` : ''}</div>
         </div></li>`).join('');
     return `<div class="card section-body wf-card" id="wf-calendar">
       <div class="panel-title">${icon('clock')} ${esc(t('calTitle'))}</div>
       <p class="answers-line">${esc(t('calSub'))}</p>
-      <div class="ssr-actions"><a class="btn btn-primary" href="${esc(safeHref(wl.calendar_ics))}">📅 ${esc(t('calBtn'))}</a></div>
+      <div class="ssr-actions"><a class="btn btn-primary" href="${esc(safeHref(wl.calendar_ics))}">${esc(t('calBtn'))}</a></div>
       ${plan.length ? `<ol class="ssr-plan">${items}</ol>` : `<p class="callout muted">${esc(t('rxEmpty'))}</p>`}
     </div>`;
   }
@@ -837,11 +1074,11 @@
     const br = d.brief || {};
     const wl = d.workflow_links || {};
     const chs = (br.channels || []).map((ch) => `<div class="ssr-brief-card">
-        <div class="gdomain">${esc(ch.domain)} <span class="badge-type">${esc(ch.type_label || typeLabel(ch.type))}</span></div>
+        <div class="gdomain">${esc(ch.domain)} <span class="badge-type">${esc(ch.type_label || typeLabel(ch.type))}</span>${ch.amount_krw ? ` <span class="alloc-tag">${esc(wonFmt(ch.amount_krw))}</span>` : ''}</div>
         <div class="gmeta">${esc(t('briefFormat'))}: ${esc(ch.format || '')}</div>
         <div class="gmeta">${esc(t('briefWhat'))}: ${esc(ch.what || '')}</div>
         ${ch.rival_text ? `<div class="grivals">${esc(t('briefRivals'))}: ${esc(ch.rival_text)}</div>` : ''}
-        ${(ch.headlines || []).slice(0, 2).map((h) => `<div class="gmeta">💡 ${esc(h)}</div>`).join('')}
+        ${(ch.headlines || []).slice(0, 2).map((h) => `<div class="gmeta">${esc(h)}</div>`).join('')}
         <div class="gmeta"><small>${esc(t('briefMust'))}: ${esc((ch.must_include || []).join(' / '))}</small></div>
         <div class="gmeta"><small>${esc(t('briefChecklist'))}: ${esc((ch.checklist || []).join(' → '))}</small></div>
         ${ch.genrank_url ? `<div class="gmeta"><a class="ext-mini" href="${esc(safeUrl(ch.genrank_url))}" target="_blank" rel="noopener noreferrer">${esc(t('genrankQ'))} ↗</a></div>` : ''}
@@ -852,17 +1089,19 @@
       <p class="answers-line">${esc(t('briefSub'))}</p>
       <div class="ssr-actions">
         <button type="button" class="btn btn-primary" data-action="copy-brief">${icon('copy')}${esc(t('briefCopy'))}</button>
-        <a class="btn btn-ghost" href="${esc(safeHref(wl.brief_md))}">📄 ${esc(t('briefDownload'))}</a>
+        <a class="btn btn-outline" href="${esc(safeHref(wl.brief_md))}">${esc(t('briefDownload'))}</a>
       </div>
       <div class="ssr-brief-grid">${chs || `<p class="callout muted">${esc(t('rxEmpty'))}</p>`}</div>
       ${losing ? `<div class="panel-title" style="margin-top:14px">${esc(t('briefLosing'))}</div><ul class="ssr-gap-list">${losing}</ul>` : ''}
     </div>`;
   }
 
-  function regionGapHtml(rg) {
+  function regionGapHtml(rg, d) {
     if (!rg || !rg.available) {
       return `<div class="panel-title">${icon('globe')} ${esc(t('regionTitle'))}</div><p class="callout muted">${esc((rg && rg.reason) || t('regionUnavailable'))}</p>`;
     }
+    const ab = {};
+    ((d && d.allocation && d.allocation.regions) || []).forEach((x) => { if (x.question_slug) ab[x.question_slug] = x; });
     const rows = (rg.regions || []).map((r) => `<tr>
         <td class="heat-name">${esc(r.name)}</td>
         <td><span class="chip">${esc(pct(r.rate_4w, 1))}</span> <small class="cnt">${esc(nfmt(r.mentions_4w))}/${esc(nfmt(r.trials_4w))}</small></td>
@@ -870,11 +1109,12 @@
         <td>${esc(pct(r.week_rate, 1))}</td>
         <td>${r.rank_in_region ? esc(t('rankOf', { r: r.rank_in_region, t: r.total_ranked })) : '—'}</td>
         <td>${esc((r.top_entities && r.top_entities[0] && r.top_entities[0].name) || '—')}</td>
+        <td class="num">${ab[r.question_slug] ? `<b>${esc(wonFmt(ab[r.question_slug].amount_krw))}</b> <small class="muted">${Number(ab[r.question_slug].share_pct || 0).toFixed(1)}%</small>` : '—'}</td>
         <td><a class="ext-mini" href="${esc(safeUrl(r.genrank_url))}" target="_blank" rel="noopener noreferrer" title="${esc(t('genrankQ'))}">${esc(t('genrankSee'))} ↗</a></td></tr>`).join('');
     return `<div class="panel-title">${icon('globe')} ${esc(t('regionTitle'))} <small>${esc((rg.category || {}).name || '')}</small></div>
       <p class="answers-line">${esc(t('regionSub'))}</p>
       <p class="callout warn"><b>${esc(rg.summary || '')}</b></p>
-      <div class="heat-scroll"><table class="heat"><thead><tr><th>${esc(t('regionCol'))}</th><th>${esc(t('regionOurRate'))}</th><th>${esc(t('regionDelta'))}</th><th>${esc(t('regionWeek'))}</th><th>${esc(t('regionRank'))}</th><th>${esc(t('regionTop'))}</th><th>GenRank.com</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="heat-scroll"><table class="heat"><thead><tr><th>${esc(t('regionCol'))}</th><th>${esc(t('regionOurRate'))}</th><th>${esc(t('regionDelta'))}</th><th>${esc(t('regionWeek'))}</th><th>${esc(t('regionRank'))}</th><th>${esc(t('regionTop'))}</th><th>${esc(t('regionBudgetCol'))}</th><th>GenRank.com</th></tr></thead><tbody>${rows}</tbody></table></div>
       <div class="split-2" style="margin-top:12px">
         <div>${(rg.priority_regions || []).length ? `<div class="panel-title">${esc(t('regionPriority'))}</div><ul class="ssr-gap-list">${rg.priority_regions.map((x) => `<li><b>${esc(x.name)}</b> — ${esc(pct(x.rate_4w, 1))} (${esc(x.delta_pp > 0 ? '+' : '')}${esc(x.delta_pp)}%p) · Top: ${esc((x.top_entities || []).slice(0, 2).map((z) => z.name).join(', '))} · <a class="ext-mini" href="${esc(safeUrl(x.genrank_url))}" target="_blank" rel="noopener noreferrer">GenRank ↗</a></li>`).join('')}</ul>` : ''}</div>
         <div>${(rg.strong_regions || []).length ? `<div class="panel-title">${esc(t('regionStrong'))}</div><ul class="ssr-gap-list">${rg.strong_regions.map((x) => `<li><b>${esc(x.name)}</b> — ${esc(pct(x.rate_4w, 1))} · ${esc(t('regionWeek'))} ${esc(pct(x.week_rate, 1))} · <a class="ext-mini" href="${esc(safeUrl(x.genrank_url))}" target="_blank" rel="noopener noreferrer">GenRank ↗</a></li>`).join('')}</ul>` : ''}</div>
@@ -1797,21 +2037,25 @@
       stopLoader();
       const rg = d.regions_gap || {};
       const b = d.brand || {};
+      const alloc = d.allocation || (d.allocation = {});
       setMeta({
-        title: state.lang === 'ko' ? `지역 상권별 AI 추천 온도차 — ${b.name} ${(rg.category || {}).name || ''} | BrandLens (GenRank.com)` : `Regional AI recommendation gap — ${b.name} | BrandLens`,
+        title: state.lang === 'ko' ? `지역 상권별 AI 추천 온도차·권장 지역 예산 — ${b.name} ${(rg.category || {}).name || ''} | BrandLens Allocator (GenRank.com)` : `Regional AI recommendation gap & regional budget — ${b.name} | BrandLens Allocator`,
         description: rg.summary || t('regionPageSub'),
         canonical: `${siteOrigin()}/regions`
       });
       updateWeekBadge(home.week_info);
+      const regionAlloc = alloc.regions || [];
       $('#app').innerHTML = `<div class="diag-wrap"><div class="container">
         <nav class="breadcrumb"><button type="button" class="link" data-action="home">${esc(t('bcHome'))}</button><span class="sep">/</span><span class="here">${esc(t('regionPageTitle'))}</span></nav>
         <div class="card diag-head" style="grid-template-columns:1fr"><div class="brand-identity">
           <div class="brand-avatar" aria-hidden="true">◎</div>
-          <div style="min-width:0"><h1 class="brand-name">${esc(t('regionPageTitle'))}</h1>
+          <div style="min-width:0"><div class="kicker">REGIONS — HIGH-STREET AI VISIBILITY</div><h1 class="brand-name">${esc(t('regionPageTitle'))}</h1>
           <p class="brand-desc">${esc(t('regionPageSub'))}</p>
           <div class="badge-row"><a class="chip chip--amber" href="/brand/${encodeURIComponent(b.slug || slug)}">${esc(b.name || slug)} ${esc(t('briefingOpen', { brand: '' }).replace(/\s+/g, ' ').trim())} →</a>
+          <a class="chip chip--outline" href="/#allocator">${esc(state.lang === 'ko' ? '홈 배분 시뮬레이터에서 예산·목표 바꾸기 →' : 'Change budget/goal in the simulator →')}</a>
           <a class="chip chip--outline" href="${esc(safeUrl((rg.category || {}).genrank_url || b.genrank_url || '#'))}" target="_blank" rel="noopener noreferrer">${esc(t('genrankCat'))} ↗</a></div></div></div></div>
-        <section class="section"><div class="card section-body">${regionGapHtml(rg)}</div></section>
+        ${regionAlloc.length ? `<p class="callout info"><b>${esc(state.lang === 'ko' ? '기본 배분 시나리오' : 'Default allocation')}:</b> ${esc(alloc.budget_label || '')} · ${esc(alloc.goal_label || '')} — ${esc(state.lang === 'ko' ? '약세 ' : '')}${regionAlloc.length}${esc(state.lang === 'ko' ? '개 상권에 합계 ' : ' regions, total ')}${esc(wonFmt(regionAlloc.reduce((s, x) => s + (Number(x.amount_krw) || 0), 0)))}${esc(state.lang === 'ko' ? '을 배분했습니다.' : ' allocated.')}</p>` : ''}
+        <section class="section"><div class="card section-body">${regionGapHtml(rg, d)}</div></section>
         <p class="ssr-source">${esc(t('genrankSourceLine'))}</p></div></div>`;
     } catch (e) { renderError(e); }
   }
@@ -1889,6 +2133,48 @@
     if (action === 'copy-link') { ev.preventDefault(); copyText(location.href.replace(/[?&]openq=[^&]+/, '')); return; }
     if (action === 'copy-summary') { ev.preventDefault(); if (state.data) copyText(buildSummaryText(state.data)); return; }
     if (action === 'copy-brief') { ev.preventDefault(); const md = state.data && state.data.brief && state.data.brief.markdown; if (md) copyText(md); else showToast(t('rxEmpty')); return; }
+    if (action === 'alloc-budget' || action === 'alloc-goal') {
+      ev.preventDefault();
+      const sec = el.closest('.alloc');
+      const brandSlug = (sec && sec.getAttribute('data-brand')) || (state.view === 'home' ? ((state.home && state.home.demo_brand) || '') : (state.data && state.data.brand && state.data.brand.slug) || '');
+      const curBudget = (sec && Number(sec.getAttribute('data-budget'))) || state.allocBudget;
+      const curGoal = (sec && sec.getAttribute('data-goal')) || state.allocGoal;
+      const budget = action === 'alloc-budget' ? normBudget(el.getAttribute('data-budget')) : curBudget;
+      const goal = action === 'alloc-goal' ? el.getAttribute('data-goal') : curGoal;
+      updateAllocation(brandSlug, budget, goal, '#allocator-root');
+      return;
+    }
+    if (action === 'alloc-retry') {
+      ev.preventDefault();
+      const r = state.allocRetry;
+      if (r) updateAllocation(r.brandSlug, r.budget, r.goal, r.rootSel || '#allocator-root');
+      return;
+    }
+  });
+
+  function allocRootInfo(el) {
+    const sec = el.closest('.alloc');
+    const brandSlug = (sec && sec.getAttribute('data-brand')) || (state.view === 'home' ? ((state.home && state.home.demo_brand) || '') : (state.data && state.data.brand && state.data.brand.slug) || '');
+    const budget = normBudget(el.value);
+    const goal = (sec && sec.getAttribute('data-goal')) || state.allocGoal;
+    return { brandSlug, budget, goal, rootSel: '#allocator-root' };
+  }
+  document.addEventListener('input', (ev) => {
+    const el = ev.target;
+    if (!el || !(el.matches && (el.matches('[data-alloc-range]') || el.matches('[data-alloc-number]')))) return;
+    const info = allocRootInfo(el);
+    const num = document.getElementById('alloc-budget');
+    if (el.matches('[data-alloc-range]') && num && document.activeElement !== num) num.value = info.budget;
+    clearTimeout(state.allocTimer);
+    state.allocTimer = setTimeout(() => updateAllocation(info.brandSlug, info.budget, info.goal, info.rootSel), 300);
+  });
+  document.addEventListener('change', (ev) => {
+    const el = ev.target;
+    if (!el || !(el.matches && el.matches('[data-alloc-number]'))) return;
+    const info = allocRootInfo(el);
+    el.value = info.budget;
+    clearTimeout(state.allocTimer);
+    updateAllocation(info.brandSlug, info.budget, info.goal, info.rootSel);
   });
 
   document.addEventListener('keydown', (ev) => {

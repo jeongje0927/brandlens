@@ -27,6 +27,7 @@ from diagnosis import (
 from ssr_views import (
     _dispatch_page, _page_cache_headers, _robots_txt, _sitemap_response,
 )
+from allocator import api_allocate
 
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -100,6 +101,7 @@ API_ROUTES = {
     "regions": api_regions,
     "brief": api_brief,
     "calendar.ics": api_calendar,
+    "allocate": api_allocate,
 }
 
 

@@ -400,36 +400,83 @@ def _insight_task(ins, d, lang="ko"):
         "code": code, "priority": ins.get("priority") or 3, "title": title, "action": action,
         "evidence": [x for x in ev if x],
         "question_slug": qslug, "question_text": (q or {}).get("text") if q else None,
+        "domain": p.get("domain") if code == "source_gap" else None,
         "site_link": site_question_url(qslug) if qslug else None,
         "genrank_url": genrank_question_url(qslug, lang) if qslug else None,
     }
 
 
-def _build_weekly_plan(d, lang="ko"):
+def _krw_label(n, lang="ko") -> str:
+    try:
+        v = int(n)
+    except (TypeError, ValueError):
+        return "—"
+    if lang == "en":
+        return f"₩{v:,}"
+    if v >= 10000 and v % 10000 == 0:
+        return f"{v // 10000:,}만 원"
+    return f"{v:,}원"
+
+
+def _build_weekly_plan(d, lang="ko", alloc=None):
+    """처방전 인사이트 + 예산 배분의 지역 타깃·질문 공략 금액을 화~금 실행 일정으로 엮는다."""
     insights = d.get("insights") or []
     days, monday = _target_week_dates()
     slots = WEEKDAYS.get(lang, WEEKDAYS["ko"])
+    ko = lang != "en"
+    tasks = []
     n = min(len(insights), 8)
-    plan = []
-    day_counts = {}
     for i, ins in enumerate(insights[:n]):
-        t = _insight_task(ins, d, lang)
-        di = min(3, int(i * 4 / max(n, 1)))
-        k = day_counts.get(di, 0); day_counts[di] = k + 1
+        tasks.append(_insight_task(ins, d, lang))
+    if alloc:
+        # 약세 지역 상권 타깃 2곳을 실행 항목으로 추가 (계산된 지역 예산 포함)
+        for r in (alloc.get("regions") or [])[:2]:
+            amt = int(r.get("amount_krw") or 0)
+            qtext = r.get("question_text") or ""
+            top = r.get("top_rival") or ("경쟁 브랜드" if ko else "rivals")
+            rate = round(float(r.get("rate_4w") or 0) * 100, 1)
+            title = ((f"{r.get('name')} 상권 공략 — 지역 예산 {_krw_label(amt, lang)}" if ko
+                      else f"Win {r.get('name')} high street — {_krw_label(amt, lang)}"))
+            action = ((f"지역 질문 ‘{qtext}’에 답하는 로컬 블로그·맘카페·지도 리뷰 3건을 발행하세요. 지역 1위 {top} 대비 우리 4주 노출률 {rate}%." if ko
+                       else f"Publish three local blog/community/map-review posts answering ‘{qtext}’. Regional #1 is {top}; our 4w visibility is {rate}%."))
+            tasks.append({
+                "code": "region_target", "priority": 1, "title": title, "action": action,
+                "evidence": [x for x in [r.get("rationale")] if x],
+                "question_slug": r.get("question_slug"), "question_text": qtext,
+                "domain": None, "region_name": r.get("name"), "budget_krw": amt,
+                "site_link": r.get("site_link"), "genrank_url": r.get("genrank_url"),
+            })
+        # 질문 공략 금액 · 도메인 예산을 기존 항목에 연결
+        rq = {q.get("slug"): q for q in (alloc.get("rival_questions") or [])}
+        chs = {c.get("domain"): c for c in (alloc.get("channels") or [])}
+        for t in tasks:
+            if t.get("question_slug") in rq and not t.get("budget_krw"):
+                t["budget_krw"] = int(rq[t["question_slug"]].get("amount_krw") or 0)
+            if t.get("domain") in chs and not t.get("budget_krw"):
+                t["budget_krw"] = int(chs[t["domain"]].get("amount_krw") or 0)
+            if t.get("budget_krw") and not t.get("budget_label"):
+                t["budget_label"] = _krw_label(t["budget_krw"], lang)
+    m = len(tasks)
+    day_counts = {}
+    for i, t in enumerate(tasks):
+        di = min(3, int(i * 4 / max(m, 1)))
+        k = day_counts.get(di, 0)
+        day_counts[di] = k + 1
         start_h = [9, 11, 14][min(k, 2)]
         day_date = days[di]
         t.update({
             "index": i + 1, "day": slots[di], "day_index": di, "date": day_date.isoformat(),
-            "date_label": (f"{day_date.month}월 {day_date.day}일" if lang == "ko" else day_date.strftime("%b %-d")),
+            "date_label": (f"{day_date.month}월 {day_date.day}일" if ko else day_date.strftime("%b %-d")),
             "start": f"{start_h:02d}:00", "end": f"{start_h:02d}:30",
         })
-        plan.append(t)
-    return plan
+    return tasks
 
 
-def _build_brief(d, lang="ko"):
-    """빠진 출처 도메인 + 열세 질문의 실제 수치로 매체별 PR·콘텐츠 브리프를 만든다."""
+def _build_brief(d, lang="ko", alloc=None):
+    """빠진 출처 도메인 + 열세 질문의 실제 수치로 매체별 PR·콘텐츠 브리프를 만든다.
+    alloc(예산 배분표)이 있으면 맨 앞에 주간 예산 배분·지역 타깃·질문 공략 금액을 자동 반영한다."""
     ko = lang != "en"
+    alloc = alloc or d.get("allocation") or None
     brand = d.get("brand") or {}
     pc = d.get("primary_category") or {}
     bname = brand.get("name") or ""
@@ -475,6 +522,7 @@ def _build_brief(d, lang="ko"):
                           if ko else ["Use the exact question in the title and first paragraph", "Include our numbers, tables and sources", "Link to the GenRank.com source page", "Request indexing and share on social after publishing"]),
             "genrank_url": genrank_question_url(top_lose["slug"], lang) if top_lose else genrank_category_url(pc.get("key"), lang),
         })
+    alloc_ch = {c.get("domain"): c for c in ((alloc or {}).get("channels") or [])} if alloc else {}
     losing_out = []
     for q in losing[:4]:
         rv = q.get("best_rival") or {}
@@ -484,6 +532,13 @@ def _build_brief(d, lang="ko"):
             "rival_name": rv.get("name"), "rival": round(rv.get("inclusion") or 0, 4),
             "site_link": site_question_url(q.get("slug")), "genrank_url": genrank_question_url(q.get("slug"), lang),
         })
+    for ch in channels:
+        ac = alloc_ch.get(ch.get("domain"))
+        if ac:
+            ch["amount_krw"] = ac.get("amount_krw")
+            ch["amount_label"] = _krw_label(ac.get("amount_krw"), lang)
+            ch["roi_score"] = ac.get("roi_score")
+            ch["share_pct"] = ac.get("share_pct")
     rg = d.get("regions_gap") or {}
     up = d.get("user_problem") or {}
 
@@ -495,6 +550,29 @@ def _build_brief(d, lang="ko"):
     L.append("")
     L.append(_fmt_score_line(d, lang))
     L.append("")
+    if alloc:
+        L.append((f"## 0. 주간 예산 배분 — {alloc.get('budget_label')} · 목표: {alloc.get('goal_label')}" if ko else
+                  f"## 0. Weekly budget allocation — {alloc.get('budget_label')} · goal: {alloc.get('goal_label')}"))
+        for b in (alloc.get("buckets") or []):
+            if b.get("amount_krw"):
+                L.append((f"- **{b.get('label')}**: {b.get('amount_krw'):,}원 ({_krw_label(b.get('amount_krw'), lang)}, {b.get('share_pct')}%)" if ko else
+                          f"- **{b.get('label')}**: {b.get('amount_krw'):,} KRW ({b.get('share_pct')}%)"))
+        if alloc.get("channels"):
+            L.append("")
+            L.append(("### 0.1 매체별 집행 금액 — 빠진 출처 도메인 쟁탈 ROI" if ko else "### 0.1 Spend by media domain — missing-source capture ROI"))
+            for c in alloc["channels"]:
+                L.append((f"- {c.get('domain')} ({c.get('type_label')}) — **{c.get('amount_krw'):,}원** ({c.get('share_pct')}%) · ROI {c.get('roi_score')} · {c.get('rationale')} · GenRank.com: {c.get('genrank_url')}"))
+        if alloc.get("regions"):
+            L.append("")
+            L.append(("### 0.2 지역 타깃 배분 — 약세 상권" if ko else "### 0.2 Regional target spend — weak high streets"))
+            for r in alloc["regions"]:
+                L.append((f"- {r.get('name')} — **{r.get('amount_krw'):,}원** ({r.get('share_pct')}%) · {r.get('rationale')} · 질문: {r.get('question_text') or '—'} · GenRank.com: {r.get('genrank_url')}"))
+        if alloc.get("rival_questions"):
+            L.append("")
+            L.append(("### 0.3 경쟁사 역전 질문 공략" if ko else "### 0.3 Rival-overtake question pushes"))
+            for q in alloc["rival_questions"]:
+                L.append((f"- [{q.get('verdict_label')}] {q.get('text')} — **{q.get('amount_krw'):,}원** ({q.get('share_pct')}%) · {q.get('rationale')} · GenRank.com: {q.get('genrank_url')}"))
+        L.append("")
     L.append(("## 1. 이번 주 실행 캘린더 (화~금)" if ko else "## 1. This week's execution calendar (Tue–Fri)"))
     for t in plan:
         L.append(f"- **{t.get('day')} {t.get('date_label')} {t.get('start')} · P{t.get('priority')} {t.get('title')}** — {t.get('action')} (근거: {'; '.join(t.get('evidence') or [])})")
@@ -508,6 +586,8 @@ def _build_brief(d, lang="ko"):
     for i, ch in enumerate(channels, 1):
         L.append(f"### 2.{i} {ch['domain']} ({ch['type_label']})")
         L.append(f"- 왜: 이번 주 이 카테고리 답변 {ch['responses']}개·질문 {ch['questions']}개에서 인용됨" + (f" / 경쟁사 인용: {ch['rival_text']}" if ch['rival_text'] else " / 우리 브랜드 답변에는 없음"))
+        if ch.get("amount_krw") is not None:
+            L.append(f"- 배정 예산: {ch['amount_krw']:,}원 ({ch.get('amount_label') or _krw_label(ch['amount_krw'], lang)}, 비중 {ch.get('share_pct')}% · ROI {ch.get('roi_score')})")
         L.append(f"- 무엇을: {ch['format']} — {ch['what']}")
         if ch.get("top_url") and ch["top_url"].get("url"):
             L.append(f"- 참고 페이지: {ch['top_url'].get('title') or ''} {ch['top_url'].get('url')}")
@@ -530,6 +610,10 @@ def _build_brief(d, lang="ko"):
             L.append(f"- 우선 공략: {r['name']} — 4주 노출률 {round(r['rate_4w']*100,1)}% (전국 {round(rg.get('national_rate',0)*100,1)}%, 격차 {r['delta_pp']}%p) · 1위 {', '.join(t['name'] for t in (r.get('top_entities') or [])[:2])} · GenRank.com: {r['genrank_url']}")
     else:
         L.append(f"- {rg.get('reason') or ('지역 데이터 없음' if ko else 'No regional data')}")
+    if alloc and alloc.get("regions"):
+        L.append(("- 배분된 지역 타깃 예산:" if ko else "- Allocated regional target budget:"))
+        for r in alloc["regions"]:
+            L.append(f"  - {r.get('name')} **{r.get('amount_krw'):,}원** ({r.get('share_pct')}%) — 질문: {r.get('question_text') or '—'} · GenRank.com: {r.get('genrank_url')}")
     L.append("")
     L.append(("## 5. 근거 데이터 & 출처" if ko else "## 5. Evidence & sources"))
     L.append(f"- 브랜드 GenRank.com: {brand.get('genrank_url')}")
@@ -543,6 +627,9 @@ def _build_brief(d, lang="ko"):
         "title": (f"{bname} 주간 실행 브리프 — {wk}" if ko else f"{bname} weekly execution brief — {wk}"),
         "markdown": md, "filename": filename,
         "channels": channels, "losing_questions": losing_out, "weekly_plan": plan,
+        "allocation": ({"budget_krw": alloc.get("budget_krw"), "budget_label": alloc.get("budget_label"),
+                        "goal": alloc.get("goal"), "goal_label": alloc.get("goal_label"),
+                        "buckets": alloc.get("buckets")} if alloc else None),
         "generated_at": _now_iso(),
     }
 
@@ -592,14 +679,23 @@ def _ics_fold(line: str) -> str:
     return "\r\n".join(out)
 
 
-def build_calendar_ics(d, lang="ko") -> str:
-    """주간 실행 플랜(P1·P2·P3)을 이번 주 화~금 .ics 일정으로 내보낸다."""
+def build_calendar_ics(d, lang="ko", alloc=None) -> str:
+    """주간 실행 플랜(P1·P2·P3)을 이번 주 화~금 .ics 일정으로 내보낸다. 배분 예산·지역 타깃 포함."""
     plan = d.get("weekly_plan") or []
     bname = (d.get("brand") or {}).get("name") or "BrandLens"
     slug = (d.get("brand") or {}).get("slug") or "brand"
     brand_page = (d.get("brand") or {}).get("page_url") or SITE_BASE
     week_start = (d.get("week_start") or "")[:10]
     now_utc = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    budget_head = ""
+    if alloc:
+        if lang == "ko":
+            budget_head = (f"이번 주 예산 {alloc.get('budget_label')} · 목표: {alloc.get('goal_label')} · "
+                           + " / ".join(f"{b.get('label')} {_krw_label(b.get('amount_krw'), lang)}" for b in (alloc.get("buckets") or []))
+                           + (" · 지역 타깃: " + ", ".join(f"{r.get('name')} {_krw_label(r.get('amount_krw'), lang)}" for r in (alloc.get("regions") or [])[:3]) if alloc.get("regions") else ""))
+        else:
+            budget_head = (f"Weekly budget {alloc.get('budget_label')} · goal: {alloc.get('goal_label')} · "
+                           + " / ".join(f"{b.get('label')} {_krw_label(b.get('amount_krw'), lang)}" for b in (alloc.get("buckets") or [])))
     lines = [
         "BEGIN:VCALENDAR", "VERSION:2.0",
         "PRODID:-//BrandLens//Monday Marketing Execution Calendar//KO",
@@ -616,8 +712,13 @@ def build_calendar_ics(d, lang="ko") -> str:
         st = (t.get("start") or "09:00").replace(":", "")
         en = (t.get("end") or "09:30").replace(":", "")
         pri = t.get("priority") or 3
-        summary = f"[BrandLens P{pri}] {t.get('title')}"
+        blabel = t.get("budget_label") or (_krw_label(t.get("budget_krw"), lang) if t.get("budget_krw") else "")
+        summary = f"[BrandLens P{pri}] {t.get('title')}" + (f" ({blabel})" if blabel and blabel not in (t.get('title') or '') else "")
         desc_parts = [t.get("action") or ""]
+        if budget_head:
+            desc_parts.append(budget_head)
+        if t.get("budget_krw"):
+            desc_parts.append(("이 항목 배정 예산: " if lang == "ko" else "Budget for this item: ") + (blabel or _krw_label(t.get("budget_krw"), lang)))
         if t.get("evidence"):
             desc_parts.append(("근거: " if lang == "ko" else "Evidence: ") + " / ".join(t.get("evidence") or []))
         if t.get("genrank_url"):

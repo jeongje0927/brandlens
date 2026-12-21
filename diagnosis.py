@@ -38,6 +38,9 @@ from workflow import (
 from scoring import (
     _brandlens_score, _build_insights, _build_questions, _build_source_gap, _build_surface_analysis, _rate,
 )
+from allocator import (
+    DEFAULT_BUDGET, DEFAULT_GOAL, compute_allocation, norm_budget, norm_goal,
+)
 
 
 def _categories_all(lang: str):
@@ -513,20 +516,23 @@ def compute_diagnosis(args, include_workflow=True):
     payload["user_problem"] = _user_problem(lang)
     payload["sources_note"] = "출처: GenRank.com · GenRank.com API v2"
 
-    # 14) 월요 마케팅 실행 워크플로우 (지역 온도차 · 주간 실행 캘린더 · 매체별 브리프)
+    # 14) 월요 마케팅 실행 워크플로우 (지역 온도차 · 예산 배분 · 주간 실행 캘린더 · 매체별 브리프)
     slug_path = _qpath(brand_slug)
     payload["workflow_links"] = {
-        "calendar_ics": f"/api/calendar.ics?brand={slug_path}&language={lang}",
-        "brief_md": f"/api/brief?brand={slug_path}&language={lang}&format=md",
-        "brief_json": f"/api/brief?brand={slug_path}&language={lang}",
+        "calendar_ics": f"/api/calendar.ics?brand={slug_path}&language={lang}&budget={DEFAULT_BUDGET}&goal={DEFAULT_GOAL}",
+        "brief_md": f"/api/brief?brand={slug_path}&language={lang}&budget={DEFAULT_BUDGET}&goal={DEFAULT_GOAL}&format=md",
+        "brief_json": f"/api/brief?brand={slug_path}&language={lang}&budget={DEFAULT_BUDGET}&goal={DEFAULT_GOAL}",
+        "allocate": f"/api/allocate?brand={slug_path}&language={lang}&budget={DEFAULT_BUDGET}&goal={DEFAULT_GOAL}",
         "regions_page": site_regions_url() + f"?brand={slug_path}",
     }
     if include_workflow:
         payload["regions_gap"] = compute_region_gap(payload, lang)
     else:
         payload["regions_gap"] = {"available": False, "language": lang, "regions": [], "priority_regions": [], "strong_regions": []}
-    payload["weekly_plan"] = _build_weekly_plan(payload, lang)
-    payload["brief"] = _build_brief(payload, lang)
+    # 예산·지역·매체 배분 시뮬레이터 (기본 시나리오: 주간 200만 원 · 빠진 출처 메우기)
+    payload["allocation"] = compute_allocation(payload, DEFAULT_BUDGET, DEFAULT_GOAL, lang)
+    payload["weekly_plan"] = _build_weekly_plan(payload, lang, payload["allocation"])
+    payload["brief"] = _build_brief(payload, lang, payload["allocation"])
 
     with _diag_lock:
         _diag_cache[dkey] = (now_ts + CACHE_TTL, copy.deepcopy(payload))
@@ -760,13 +766,16 @@ def api_regions(args):
 
 
 def api_brief(args):
-    """매체별 PR·콘텐츠 브리프. format=md 이면 .md 파일로 내려준다."""
+    """매체별 PR·콘텐츠 브리프. budget·goal 을 주면 계산된 예산·지역 타깃을 반영한다. format=md 이면 .md 파일로."""
     lang = _lang(args)
     brand = (args.get("brand") or "").strip()
     if not brand:
         raise ApiError(400, "VALIDATION_ERROR", "brand 파라미터가 필요합니다.")
     d = compute_diagnosis({"brand": brand, "language": lang})
-    brief = d.get("brief") or {}
+    budget = norm_budget(args.get("budget")) if args.get("budget") is not None else DEFAULT_BUDGET
+    goal = norm_goal(args.get("goal")) if args.get("goal") else DEFAULT_GOAL
+    alloc = compute_allocation(d, budget, goal, lang)
+    brief = _build_brief(d, lang, alloc)
     fmt = (args.get("format") or "json").lower()
     if fmt in ("md", "markdown"):
         resp = Response(brief.get("markdown") or "", mimetype="text/markdown; charset=utf-8")
@@ -777,13 +786,19 @@ def api_brief(args):
 
 
 def api_calendar(args):
-    """주간 실행 캘린더 (.ics) — P1·P2·P3 처방을 이번 주 화~금 일정으로."""
+    """주간 실행 캘린더 (.ics) — P1·P2·P3 처방을 이번 주 화~금 일정으로. budget·goal 따라 계산된
+    예산과 지역 타깃을 일정 설명·제목에 반영한다."""
     lang = _lang(args)
     brand = (args.get("brand") or "").strip()
     if not brand:
         raise ApiError(400, "VALIDATION_ERROR", "brand 파라미터가 필요합니다.")
     d = compute_diagnosis({"brand": brand, "language": lang})
-    ics = build_calendar_ics(d, lang)
+    budget = norm_budget(args.get("budget")) if args.get("budget") is not None else DEFAULT_BUDGET
+    goal = norm_goal(args.get("goal")) if args.get("goal") else DEFAULT_GOAL
+    alloc = compute_allocation(d, budget, goal, lang)
+    d_with = dict(d)
+    d_with["weekly_plan"] = _build_weekly_plan(d, lang, alloc)
+    ics = build_calendar_ics(d_with, lang, alloc)
     slug = _ascii_slug((d.get("brand") or {}).get("slug") or brand)
     monday = _target_week_dates()[1].isoformat()
     resp = Response(ics, mimetype="text/calendar; charset=utf-8")
@@ -845,6 +860,7 @@ def _compact_diagnosis(d):
                   "filename": brief.get("filename"), "channels": brief.get("channels") or [],
                   "losing_questions": brief.get("losing_questions") or []},
         "regions_gap": d.get("regions_gap") or {},
+        "allocation": d.get("allocation") or {},
         "workflow_links": d.get("workflow_links") or {},
         "user_problem": d.get("user_problem") or {},
     }
@@ -871,6 +887,7 @@ def build_home_payload(lang="ko"):
         "week_label_full": wk.get("label_full"), "user_problem": _user_problem(lang),
         "demo_brand": diagnosis["brand"]["slug"] if diagnosis else demo_slug,
         "diagnosis": _compact_diagnosis(diagnosis), "error": error,
+        "allocation": (diagnosis.get("allocation") if diagnosis else None) or {},
         "presets": [{"key": p["key"], "name": p["name"], "brand": p["brand"], "leaders": p["leaders"],
                      "page_url": p.get("page_url"), "genrank_url": p.get("genrank_url")} for p in presets],
         "regions_page": site_regions_url(),
