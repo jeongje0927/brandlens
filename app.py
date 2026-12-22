@@ -28,6 +28,7 @@ from ssr_views import (
     _dispatch_page, _page_cache_headers, _robots_txt, _sitemap_response,
 )
 from allocator import api_allocate
+from diff_tracer import api_diff, api_diff_ics
 
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -102,6 +103,8 @@ API_ROUTES = {
     "brief": api_brief,
     "calendar.ics": api_calendar,
     "allocate": api_allocate,
+    "diff": api_diff,
+    "diff.ics": api_diff_ics,
 }
 
 
@@ -174,6 +177,16 @@ def regions_page_route():
     return _dispatch_page("regions")
 
 
+@app.route("/findings", methods=["GET"])
+def findings_page_route():
+    return _dispatch_page("findings")
+
+
+@app.route("/diff", methods=["GET"])
+def diff_page_route():
+    return _dispatch_page("diff")
+
+
 @app.route("/brand/<path:ref>", methods=["GET"])
 def brand_page_route(ref):
     return _dispatch_page("brand", ref)
@@ -220,6 +233,10 @@ def catch_all(path):
         return _dispatch_page("brand")
     if path == "regions":
         return _dispatch_page("regions")
+    if path == "findings":
+        return _dispatch_page("findings")
+    if path == "diff":
+        return _dispatch_page("diff")
     if "/" not in path and "." not in path:
         return _dispatch_page("home")
     return _serve_public(path)

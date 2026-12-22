@@ -54,6 +54,14 @@
       "destination": "/api/index.py?__page=regions"
     },
     {
+      "source": "/findings",
+      "destination": "/api/index.py?__page=findings"
+    },
+    {
+      "source": "/diff",
+      "destination": "/api/index.py?__page=diff"
+    },
+    {
       "source": "/",
       "destination": "/api/index.py?__page=home"
     },

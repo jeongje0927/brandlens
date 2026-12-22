@@ -882,12 +882,30 @@ def build_home_payload(lang="ko"):
         presets = compute_presets(lang).get("presets") or []
     except ApiError:
         presets = []
+    # 교차 집계 발견 리포트 + 주간 변동·원인 추적 (SSR 홈·/api/home 공용)
+    findings_payload, diff_payload = None, None
+    if diagnosis:
+        try:
+            from findings import compute_findings, render_findings_html
+            f = compute_findings(diagnosis, lang, diagnosis.get("allocation"))
+            f["html"] = render_findings_html(f, lang, compact=True)
+            findings_payload = f
+        except Exception:
+            findings_payload = None
+        try:
+            from diff_tracer import compute_weekly_diff, render_diff_html
+            df = compute_weekly_diff(diagnosis, lang, alloc=diagnosis.get("allocation"))
+            df["html"] = render_diff_html(df, lang, compact=True)
+            diff_payload = df
+        except Exception:
+            diff_payload = None
     out = {
         "language": lang, "week_info": wk, "week_label": wk.get("label"),
         "week_label_full": wk.get("label_full"), "user_problem": _user_problem(lang),
         "demo_brand": diagnosis["brand"]["slug"] if diagnosis else demo_slug,
         "diagnosis": _compact_diagnosis(diagnosis), "error": error,
         "allocation": (diagnosis.get("allocation") if diagnosis else None) or {},
+        "findings": findings_payload, "diff": diff_payload,
         "presets": [{"key": p["key"], "name": p["name"], "brand": p["brand"], "leaders": p["leaders"],
                      "page_url": p.get("page_url"), "genrank_url": p.get("genrank_url")} for p in presets],
         "regions_page": site_regions_url(),

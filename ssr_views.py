@@ -394,7 +394,6 @@ def _alloc_html(alloc, lang="ko", brand_ref="", budget=None, goal=None):
              f'<span class="alloc-meta">{"측정 주 " if ko else "Week "}{_e(a.get("week_label_full") or a.get("week_label") or "")} · '
              f'{"출처: GenRank.com API v2" if ko else "Source: GenRank.com API v2"}</span></p>')
     h.append('</header>')
-    h.append(_alloc_findings(a, ko, lang))
     # --- 입력기: 주간 예산(프리셋·슬라이더·직접 입력) + 목표
     h.append('<div class="alloc-controls" role="group" aria-label="주간 예산·목표 입력">')
     h.append(f'<div class="alloc-ctrl"><span class="alloc-ctrl-label">{"주간 마케팅 예산 (원)" if ko else "Weekly marketing budget (KRW)"}</span><div class="alloc-presets">')
@@ -571,10 +570,14 @@ def _home_ssr_main(lang, home, full_diag, error=None, alloc=None):
     h.append(f'<p class="aside-foot">{"매체 " if ko else ""}{len(alloc.get("channels") or [])}{"곳 · 지역 " if ko else " channels · "}{len(alloc.get("regions") or [])}{"곳 · 질문 " if ko else " regions · "}{len(alloc.get("rival_questions") or [])}{"개에 배분" if ko else " questions"} · '
              f'<a href="#allocator">{"배분표 내려가기 ↓" if ko else "See allocation ↓"}</a></p>')
     h.append('</aside></section>')
+    if home.get("findings") and home["findings"].get("html"):
+        h.append(f'<section class="container findings-wrap">{home["findings"]["html"]}</section>')
     if error:
         h.append(f'<section class="container"><div class="callout warn">{"실시간 진단 데이터를 불러오지 못했습니다" if ko else "Could not load live diagnosis"}: {_e(error)}</div></section>')
     elif full_diag:
-        h.append(f'<section class="container alloc-wrap" id="allocator-wrap">{_alloc_html(alloc, lang, brand_ref=alloc.get("brand", {}).get("slug") or "", budget=budget_krw, goal=goal_id)}</section>')
+        h.append(f'<section class="container alloc-wrap home-alloc" id="allocator-wrap">{_alloc_html(alloc, lang, brand_ref=alloc.get("brand", {}).get("slug") or "", budget=budget_krw, goal=goal_id)}</section>')
+        if home.get("diff") and home["diff"].get("html"):
+            h.append(f'<section class="container diff-wrap">{home["diff"]["html"]}</section>')
         h.append('<section class="container ssr-briefing">')
         h.append(f'<div class="block-head"><div><div class="kicker">DIAGNOSIS — 배분 근거가 된 이번 주 실제 수치</div>'
                  f'<h2 class="block-title">{"이번 주 AI 검색 진단 — " if ko else "Live diagnosis this week — "}{_e(bname)}</h2>'
@@ -605,6 +608,8 @@ def page_home(lang="ko"):
     alloc = None
     budget_arg = (request.args.get("budget") or "").strip()
     goal_arg = (request.args.get("goal") or "").strip()
+    week_arg = (request.args.get("week") or "").strip()
+    prev_arg = (request.args.get("prev") or "").strip()
     if full_diag:
         budget = norm_budget(budget_arg) if budget_arg else DEFAULT_BUDGET
         goal = norm_goal(goal_arg) if goal_arg else DEFAULT_GOAL
@@ -616,6 +621,21 @@ def page_home(lang="ko"):
         home["allocation"] = alloc
         if isinstance(home.get("diagnosis"), dict):
             home["diagnosis"]["allocation"] = alloc
+        # 교차 집계 발견 리포트 · 주간 변동 추적은 현재 시나리오 예산을 반영해 다시 렌더
+        try:
+            from findings import compute_findings, render_findings_html
+            f = compute_findings(full_diag, lang, alloc)
+            f["html"] = render_findings_html(f, lang, compact=True)
+            home["findings"] = f
+        except Exception:
+            pass
+        try:
+            from diff_tracer import compute_weekly_diff, render_diff_html
+            df = compute_weekly_diff(full_diag, lang, week=week_arg or None, prev=prev_arg or None, alloc=alloc)
+            df["html"] = render_diff_html(df, lang, compact=True)
+            home["diff"] = df
+        except Exception:
+            pass
     if full_diag:
         b = full_diag.get("brand") or {}; sc = full_diag.get("score") or {}; pc = full_diag.get("primary_category") or {}
         title = (f"{b.get('name')} AI 검색 마케팅 예산 배분표 — 주간 {alloc.get('budget_label')} · {alloc.get('goal_label')} | BrandLens Allocator" if ko else
@@ -839,6 +859,95 @@ def page_regions(lang="ko"):
     return Response(html_out, mimetype="text/html; charset=utf-8")
 
 
+def page_findings(lang="ko"):
+    """전체 발견 리포트 — 교차 집계 6종 + 표 + 근거 API 경로·측정 주."""
+    ko = lang != "en"
+    wk = latest_week(lang)
+    demo = DEMO_BRANDS.get(lang, DEMO_BRANDS["ko"])
+    d = compute_diagnosis({"brand": demo, "language": lang})
+    alloc = d.get("allocation") or compute_allocation(d, DEFAULT_BUDGET, DEFAULT_GOAL, lang)
+    from findings import compute_findings, render_findings_html
+    f = compute_findings(d, lang, alloc)
+    body = render_findings_html(f, lang, compact=False)
+    items = f.get("items") or []
+    top_head = (items[0].get("headline") if items else "이번 주 AI 검색 발견")
+    title = (f"이번 주 AI 검색 발견 리포트 — {top_head[:48]} | BrandLens (GenRank.com 교차 집계)" if ko
+             else f"This week in AI search — cross-tabulated findings | BrandLens")
+    desc = (
+        f"{f.get('week_label')} GenRank.com API v2 교차 집계: AI 서비스 6종 인용 쏠림, 전국 인용 도메인 주간 증감, "
+        f"브랜드별 출처 의존도 위험 지수, 전국 1위인데 지역 상권 4주 0% 사각지대, 우리 답변엔 0회인 최다 인용 매체. "
+        + (f"{items[0]['headline']}." if items else "")
+        if ko else
+        f"Cross-tabulated GenRank.com API v2 findings: surface citation bias, weekly source shift, dependency risk, regional blind spots and zero-citation media."
+    )
+    canonical = SITE_BASE + ("/findings" if lang == "ko" else "/findings?lang=en")
+    h = []
+    h.append('<div class="container findings-page">')
+    h.append(f'<nav class="breadcrumb"><a class="link" href="/">{"홈" if ko else "Home"}</a><span class="sep">/</span>'
+             f'<span class="here">{"발견 리포트" if ko else "Findings"}</span></nav>')
+    h.append('<div class="findings-page-head"><div class="kicker">FINDINGS REPORT — GENRANK.COM API v2 CROSS-TAB</div>'
+             f'<h1>{"이번 주 AI 검색에서 나온 뉴스 같은 발견 " if ko else "News-grade findings from this week&#39;s AI search "}<em>{len(items)}{"가지" if ko else ""}</em></h1>'
+             f'<p>{"카테고리·출처·지역·질문·AI 서비스 6종 매트릭스 교차 집계. 모든 수치에 근거 API 경로와 측정 주를 붙였고, 어느 것도 추정·가공이 아닌 GenRank.com API v2 원 응답의 합산·비교입니다." if ko else "Every number is cross-tabulated from raw GenRank.com API v2 responses, with the API path and measured week attached."}</p>'
+             f'<div class="findings-meta"><span>측정 주 <b>{_e(wk.get("label_full") or wk.get("label"))}</b></span>'
+             f'<span>출처: <b>GenRank.com</b> (GenRank.com API v2)</span>'
+             f'<a href="/diff">{"주간 변동·원인 추적 →" if ko else "Weekly diff & cause tracer →"}</a>'
+             f'<a href="/#allocator">{"예산 배분 시뮬레이터 →" if ko else "Budget allocator →"}</a></div></div>')
+    h.append(body)
+    h.append('<div class="findings-cta"><div><h2>' + ("이 발견을 내 브랜드 숫자로 확인하세요" if ko else "Check these for your brand") + '</h2>'
+             '<p>' + ("홈에서 브랜드 이름을 검색하면 같은 교차 집계와 주간 변동 추적이 그 브랜드 데이터로 계산됩니다." if ko else "Search a brand on the home page to recompute findings and weekly diff for that brand.") + '</p></div>'
+             '<form class="search-box" role="search" action="/" method="get">'
+             f'<input type="text" name="q" placeholder="{"브랜드 이름 (예: 스타벅스)" if ko else "Brand name"}" aria-label="브랜드 검색">'
+             f'<button type="submit" class="btn btn-primary">{"검색" if ko else "Search"}</button></form></div>')
+    h.append(f'<p class="ssr-source">{"출처: GenRank.com · GenRank.com API v2 · 측정 주 " if ko else "Source: GenRank.com · API v2 · week "}{_e(wk.get("label_full") or wk.get("label"))} · '
+             f'{"모든 수치는 원 응답의 합산·비교이며 GenRank.com 공식 지표가 아닙니다. AI 추천 순위는 품질·판매 순위를 의미하지 않습니다." if ko else "All figures are our aggregation of raw API responses."}</p>')
+    h.append('</div>')
+    jsonld = {"@context": "https://schema.org", "@type": "Article",
+              "headline": title, "description": desc, "url": canonical,
+              "datePublished": wk.get("week_start") or "",
+              "publisher": {"@type": "Organization", "name": "BrandLens"},
+              "isBasedOn": "https://www.genrank.com/api/v2"}
+    html_out = _render_shell(lang, "findings", title, desc, canonical, "".join(h), _week_inner(wk, lang), ssr_data={}, jsonld=jsonld)
+    return Response(html_out, mimetype="text/html; charset=utf-8")
+
+
+def page_diff(lang="ko"):
+    """전체 주간 변동·원인 출처 추적 페이지 (/diff?brand=&week=&prev=)."""
+    ko = lang != "en"
+    wk = latest_week(lang)
+    demo = DEMO_BRANDS.get(lang, DEMO_BRANDS["ko"])
+    brand = (request.args.get("brand") or "").strip() or demo
+    week_arg = (request.args.get("week") or "").strip() or None
+    prev_arg = (request.args.get("prev") or "").strip() or None
+    d = compute_diagnosis({"brand": brand, "language": lang})
+    alloc = d.get("allocation") or compute_allocation(d, DEFAULT_BUDGET, DEFAULT_GOAL, lang)
+    from diff_tracer import compute_weekly_diff, render_diff_html
+    df = compute_weekly_diff(d, lang, week=week_arg, prev=prev_arg, alloc=alloc)
+    body = render_diff_html(df, lang, compact=False)
+    b = d.get("brand") or {}
+    bname = b.get("name") or brand
+    title = (f"{bname} AI 추천 주간 변동·원인 추적 — {df.get('prev_week_label')} → {df.get('week_label')} | BrandLens (GenRank.com)" if ko
+             else f"{bname} weekly AI recommendation diff & cause tracer | BrandLens")
+    desc = (
+        f"{df.get('prev_week_label')} → {df.get('week_label')} 주간 비교: 질문별 언급 서비스 이탈·진입, 원인 인용 도메인(신규 유입·이탈), "
+        f"경쟁 브랜드 언급 diff, 지역 상권 주간 노출률 변동을 GenRank.com API v2 실측으로 추적해 주간 예산 배분과 연결합니다. "
+        + (f"{df.get('headline')}." if df.get("headline") else "")
+        if ko else "Weekly diff and cause tracer across questions, citation domains, rivals and regions."
+    )
+    canonical = f"{SITE_BASE}/diff" + ("" if lang == "ko" else "?lang=en")
+    h = []
+    h.append('<div class="container diff-page">')
+    h.append(f'<nav class="breadcrumb"><a class="link" href="/">{"홈" if ko else "Home"}</a><span class="sep">/</span>'
+             f'<a class="link" href="/findings">{"발견 리포트" if ko else "Findings"}</a><span class="sep">/</span>'
+             f'<span class="here">{"주간 변동 추적" if ko else "Weekly diff"}</span></nav>')
+    h.append(body or f'<div class="callout muted">{"이번 주 변동 데이터를 불러오지 못했습니다." if ko else "No weekly diff available."}</div>')
+    h.append(f'<p class="ssr-source">{"출처: GenRank.com · GenRank.com API v2 · 측정 주 " if ko else "Source: GenRank.com · API v2 · week "}{_e(wk.get("label_full") or wk.get("label"))}</p>')
+    h.append('</div>')
+    jsonld = {"@context": "https://schema.org", "@type": "WebPage", "name": title, "description": desc, "url": canonical,
+              "isBasedOn": "https://www.genrank.com/api/v2"}
+    html_out = _render_shell(lang, "diff", title, desc, canonical, "".join(h), _week_inner(wk, lang), ssr_data={}, jsonld=jsonld)
+    return Response(html_out, mimetype="text/html; charset=utf-8")
+
+
 def _robots_txt():
     body = ("User-agent: *\nAllow: /\nDisallow: /api/\n\n"
             f"Sitemap: {SITE_BASE}/sitemap.xml\n")
@@ -864,6 +973,8 @@ def _sitemap_xml(lang="ko"):
 
     add(SITE_BASE + "/", "hourly", "1.0")
     add(SITE_BASE + "/regions", "daily", "0.8")
+    add(SITE_BASE + "/findings", "daily", "0.8")
+    add(SITE_BASE + "/diff", "daily", "0.8")
     presets = []
     try:
         presets = compute_presets(lang).get("presets") or []
@@ -941,6 +1052,10 @@ def _dispatch_page(page: str, value: str | None = None):
             return _page_cache_headers(page_question(slug, lang))
         if page == "regions":
             return _page_cache_headers(page_regions(lang))
+        if page == "findings":
+            return _page_cache_headers(page_findings(lang))
+        if page == "diff":
+            return _page_cache_headers(page_diff(lang))
         return _page_cache_headers(page_home(lang))
     except ApiError as err:
         # 페이지 렌더 중 업스트림 오류 → 읽을 수 있는 오류 페이지 (상태코드 유지)

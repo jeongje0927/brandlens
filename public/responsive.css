@@ -119,6 +119,56 @@
   .alloc-bar { padding: 0 5px; }
 }
 
+
+/* ---------- findings report · weekly diff (v4) ---------- */
+@media (max-width: 1080px) {
+  .findings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .finding:nth-child(3n) { border-right: 1px solid var(--rule); padding-right: 15px; }
+  .finding:nth-child(2n) { border-right: 0; padding-right: 0; }
+  .finding:nth-child(2n+1) { padding-left: 0; }
+  .diff-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dstat:nth-child(3) { padding-left: 0; border-left: 0; }
+  .dstat:nth-child(n+3) { border-top: 1px solid var(--rule); }
+}
+@media (max-width: 960px) {
+  .cause-grid, .diff-domains { grid-template-columns: 1fr; }
+  .findings--full .finding { grid-template-columns: 40px minmax(0, 1fr); gap: 10px; }
+  .findings--full .finding-no { font-size: 20px; }
+}
+@media (max-width: 720px) {
+  .findings-grid { grid-template-columns: 1fr; }
+  .finding, .finding:nth-child(3n) { border-right: 0; padding: 11px 0; }
+  .findings--full .finding { grid-template-columns: 1fr; gap: 2px; padding: 18px 0; }
+  .findings--full .finding-no { font-size: 15px; }
+  .findings-title { font-size: 20px; }
+  .findings--full .finding-headline { font-size: 20px; }
+  .findings--full .finding-body { font-size: 13.5px; }
+  .finding-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .findings-meta { font-size: 10px; }
+  .findings-cta .search-box { max-width: none; }
+  .diff-title { font-size: 23px; }
+  .diff-summary { grid-template-columns: 1fr 1fr; }
+  .dstat { padding: 9px 10px 9px 0; }
+  .dstat + .dstat { padding-left: 10px; }
+  .dstat:nth-child(2n+1) { padding-left: 0; border-left: 0; }
+  .dstat:nth-child(2n) { padding-left: 10px; border-left: 1px solid var(--rule); }
+  .dstat:nth-child(n+3) { border-top: 1px solid var(--rule); }
+  .dstat > b { font-size: 16px; }
+  .diff-actions .btn, .diff-actions .btn-quiet { flex: 1 1 100%; }
+  .diff-mv { white-space: normal; }
+  .diff-table th, .diff-table td { font-size: 11.5px; }
+  .table-scroll > .finding-table { min-width: 560px; }
+  .cause-q { font-size: 15px; }
+}
+@media (max-width: 420px) {
+  .fstat-value { font-size: 11.5px; }
+  .fstat-sub { display: none; }
+  .diff-summary { grid-template-columns: 1fr; }
+  .dstat + .dstat { padding-left: 0; border-left: 0; border-top: 1px solid var(--rule); }
+  .dstat:nth-child(2n) { padding-left: 0; border-left: 0; }
+  .findings-page-head h1 { font-size: 27px; }
+}
+
 @media print {
   body { background: #fff; }
   .topbar, .site-footer, .no-print, .modal-backdrop, .toast, #home-search, .filter-row, .comp-toolbar, .comp-suggest, .export-card .btn, .slow-banner, .alloc-controls, .alloc-actions { display: none !important; }

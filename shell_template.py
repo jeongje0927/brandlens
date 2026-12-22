@@ -48,6 +48,8 @@ SHELL_TEMPLATE = r"""<!doctype html>
       </a>
       <nav class="topnav" aria-label="주요 메뉴">
         <a href="/#allocator">예산 배분</a>
+        <a href="/findings">발견 리포트</a>
+        <a href="/diff">주간 변동</a>
         <a href="/regions">지역 상권</a>
       </nav>
       <div class="topbar-right">

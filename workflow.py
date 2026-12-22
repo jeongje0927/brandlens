@@ -41,7 +41,7 @@ OG_IMAGE_URL = SITE_BASE + "/og.png"
 
 DEMO_BRANDS = {
     "ko": os.environ.get("BRANDLENS_DEMO_BRAND_KO", "스타벅스"),
-    "en": os.environ.get("BRANDLENS_DEMO_BRAND_EN", "Starbucks"),
+    "en": os.environ.get("BRANDLENS_DEMO_BRAND_EN", "café-bustelo"),
 }
 
 

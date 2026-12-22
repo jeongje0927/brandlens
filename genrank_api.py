@@ -249,3 +249,17 @@ def latest_week(lang="ko") -> dict:
     _week_cache[lang] = info
     _week_cache_at[lang] = now
     return info
+
+
+def completed_weeks(lang="ko", n: int = 6) -> list[str]:
+    """완료된 주간 측정 주(week_start) 목록, 최신순. /runs?language=ko 응답에서 읽는다(주간 변동 비교용)."""
+    try:
+        data = genrank_get("runs", {"language": lang, "weeks": 8}, ttl=300)
+        runs = data.get("runs") or []
+        ws = sorted({r.get("week_start") for r in runs
+                     if r.get("scope") == "national" and r.get("status") == "completed" and r.get("week_start")}, reverse=True)
+        if ws:
+            return ws[:n]
+    except ApiError:
+        pass
+    return [latest_week(lang).get("week_start")]

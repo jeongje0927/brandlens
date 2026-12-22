@@ -296,6 +296,8 @@
     else if ((m = path.match(/^\/category\/(.+)$/))) { page = 'category'; cat = decodeURIComponent(m[1]); }
     else if ((m = path.match(/^\/question\/(.+)$/))) { page = 'question'; qslug = decodeURIComponent(m[1]); }
     else if (path === '/regions') { page = 'regions'; brand = p.get('brand') || null; }
+    else if (path === '/findings') { page = 'findings'; }
+    else if (path === '/diff') { page = 'diff'; brand = p.get('brand') || null; }
     else if (p.get('brand')) { page = 'brand'; brand = p.get('brand'); cat = p.get('cat') || null; }
     else if (p.get('cat')) { page = 'category'; cat = p.get('cat'); }
     return { page, brand, cat, comp: p.get('comp') || null, openq: p.get('openq') || null, lang: p.get('lang') || null, qslug,
@@ -306,6 +308,8 @@
     stopLoader();
     const q = parseLoc();
     if (q.lang && LANGS.includes(q.lang)) setLang(q.lang);
+    // /findings · /diff 는 서버 렌더 정적 리포트 — JS 가 #app 을 덮어쓰지 않고 셸만 맞춘다
+    if (q.page === 'findings' || q.page === 'diff') { applyChrome(); return; }
     if (q.budget) state.allocBudget = normBudget(q.budget);
     if (q.goal) state.allocGoal = q.goal;
     applyChrome();
@@ -640,7 +644,6 @@
         <h2 class="alloc-title">${esc((a.brand && a.brand.name) || '')} · ${esc(ko ? '주간 예산' : 'weekly budget')} ${esc(a.budget_label || wonShort(budget))} ${esc(ko ? '배분표' : 'allocation')}</h2>
         <p class="alloc-sub"><b>${esc(ko ? '목표' : 'Goal')}:</b> ${esc(a.goal_label || '')} — ${esc(a.goal_desc || '')} <span class="alloc-meta">${esc(ko ? '측정 주 ' : 'Week ')}${esc(a.week_label_full || a.week_label || '')} · ${esc(ko ? '출처: GenRank.com API v2' : 'Source: GenRank.com API v2')}</span></p>
       </header>
-      ${allocFindingsHtml(a)}
       ${allocControlsHtml(a)}
       <div class="alloc-report" id="allocator-report">${allocReportHtml(a)}</div>
     </section>`;
@@ -748,7 +751,9 @@
       : (alloc0 ? allocatorHtml(alloc0) : `<div class="card" style="padding:20px;color:var(--muted)"><div class="spinner sm" style="display:inline-block;vertical-align:middle;margin-right:8px"></div>${esc(t('loadingTitle'))}</div>`);
     app.innerHTML = `
       ${frontPageHtml(budget, goalLabel, home)}
-      <section class="container alloc-wrap" id="allocator-root">${allocHtml}</section>
+      ${home.findings && home.findings.html ? `<section class="container findings-wrap">${home.findings.html}</section>` : ''}
+      <section class="container alloc-wrap home-alloc" id="allocator-root">${allocHtml}</section>
+      ${home.diff && home.diff.html ? `<section class="container diff-wrap">${home.diff.html}</section>` : ''}
       <section class="home-section container">
         ${up.line ? `<div class="persona-banner"><span class="pulse"></span><b>${esc(up.who || '')}</b> — ${esc(up.line)}</div>` : ''}
         <div class="block-head"><div><div class="kicker">DIAGNOSIS</div><h2 class="block-title">${esc(t('briefingTitle'))}</h2><p class="block-sub">${esc(t('briefingSub'))}</p></div></div>
@@ -2136,6 +2141,8 @@
       ev.preventDefault();
       const l = el.getAttribute('data-lang');
       if (l === state.lang) return;
+      const view = document.body.getAttribute('data-view');
+      if (view === 'findings' || view === 'diff') { window.location.href = window.location.pathname + (l === 'ko' ? '' : '?lang=' + l); return; }
       setLang(l);
       const q = parseLoc();
       pushUrl(Object.assign({}, q, { lang: state.lang, openq: null }), true);
@@ -2192,6 +2199,18 @@
       const saved = { brand: el.getAttribute('data-brand') || '', budget: Number(el.getAttribute('data-budget')) || state.allocBudget, goal: el.getAttribute('data-goal') || state.allocGoal, ts: Date.now() };
       try { localStorage.setItem('bl_alloc_saved', JSON.stringify(saved)); } catch (e) { /* ignore */ }
       showToast(state.lang === 'ko' ? '저장했습니다 — 다음에 홈에서 이어서 볼 수 있습니다' : 'Saved — pick it up on your next visit');
+      return;
+    }
+    if (action === 'save-diff') {
+      ev.preventDefault();
+      const saved = { brand: el.getAttribute('data-brand') || '', week: el.getAttribute('data-week') || '', prev: el.getAttribute('data-prev') || '', ts: Date.now() };
+      try { localStorage.setItem('bl_diff_saved', JSON.stringify(saved)); } catch (e) { /* ignore */ }
+      showToast(state.lang === 'ko' ? '이번 주 비교를 저장했습니다 — 다음 방문 때 이어서 볼 수 있습니다' : 'Saved this week&#39;s diff — pick it up next visit');
+      return;
+    }
+    if (action === 'copy-diff-link') {
+      ev.preventDefault();
+      copyText(el.getAttribute('data-share') || location.href);
       return;
     }
     if (action === 'alloc-retry') {
