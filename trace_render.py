@@ -121,7 +121,7 @@ def _verdict(case: dict) -> str:
         <div><dt>카테고리</dt><dd>{esc(case["category"]["name"])} · {rank_txt}</dd></div>
         <div><dt>브랜드</dt><dd>{esc(case["brand"])} {entity_link}</dd></div>
         <div><dt>근거 API</dt><dd class="mono">{esc(case["evidence"]["api_path"])}</dd></div>
-        <div><dt>출처</dt><dd><b>{esc(SOURCE_LINE)}</b> · GenRank.com API v2</dd></div>
+        <div><dt>출처</dt><dd><b>{esc(SOURCE_LINE)}</b> · API v2</dd></div>
       </dl>
     </aside>
   </section>'''

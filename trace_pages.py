@@ -151,7 +151,7 @@ def error_page(err) -> Response:
     except Exception:
         week_label = ""
     html = _shell("home", week_label, head, inner, foot)
-    return Response(html, status=int(status), mimetype="text/html; charset=utf-8")
+    return Response(html, status=int(status), mimetype="text/html")
 
 
 def page_home(args) -> Response:
@@ -209,7 +209,7 @@ def page_home(args) -> Response:
     }
     head, foot = _head_tail(title, desc, canonical, ld)
     html = _shell("home", case["week_label"], head, inner, foot)
-    return Response(html, mimetype="text/html; charset=utf-8")
+    return Response(html, mimetype="text/html")
 
 
 def _not_found_page(message: str) -> Response:
@@ -225,7 +225,7 @@ def _not_found_page(message: str) -> Response:
     ld = {"@context": "https://schema.org", "@type": "WebPage", "name": title}
     head, foot = _head_tail(title, "질문을 찾을 수 없습니다.", SITE + "/", ld)
     html = _shell("home", latest_week("ko").get("label", ""), head, inner, foot)
-    return Response(html, status=404, mimetype="text/html; charset=utf-8")
+    return Response(html, status=404, mimetype="text/html")
 
 
 def page_how(args) -> Response:
@@ -244,7 +244,7 @@ def page_how(args) -> Response:
     }
     head, foot = _head_tail(title, desc, canonical, ld, og_title="방법론 — 왜 우리만 빠졌지?", og_desc=desc)
     html = _shell("how", base["week_label"], head, inner, foot)
-    return Response(html, mimetype="text/html; charset=utf-8")
+    return Response(html, mimetype="text/html")
 
 
 def _case_payload(case: dict, briefs: list[dict]) -> dict:
@@ -301,9 +301,9 @@ def api_trace(args) -> Response:
     if fmt == "md":
         md = render_markdown(case, briefs)
         if args.get("inline"):
-            return Response(md, mimetype="text/markdown; charset=utf-8")
+            return Response(md, mimetype="text/markdown")
         fn = f"why-left-out-{case['question']['slug']}-{case['week_start']}.md"
-        return Response(md, mimetype="text/markdown; charset=utf-8",
+        return Response(md, mimetype="text/markdown",
                         headers={"Content-Disposition": f'attachment; filename="{fn}"'})
     if args.get("render"):
         featured = featured_cases(exclude=(case["brand"], case["question"]["slug"]), limit=4)
@@ -323,7 +323,7 @@ def api_trace_ics(args) -> Response:
     case = compute_case(brand, q)
     ics = build_watch_ics(case)
     fn = f"why-left-out-{case['question']['slug']}-{case['week_start']}.ics"
-    return Response(ics, mimetype="text/calendar; charset=utf-8",
+    return Response(ics, mimetype="text/calendar",
                     headers={"Content-Disposition": f'inline; filename="{fn}"'})
 
 
@@ -336,7 +336,7 @@ def api_health(args) -> Response:
 
 def robots_txt() -> Response:
     body = f"User-agent: *\nAllow: /\n\nSitemap: {SITE}/sitemap.xml\n"
-    return Response(body, mimetype="text/plain; charset=utf-8")
+    return Response(body, mimetype="text/plain")
 
 
 def sitemap_xml() -> Response:
@@ -361,6 +361,6 @@ def sitemap_xml() -> Response:
         items.append(f"<url><loc>{esc(loc)}</loc>{lastmod}<priority>{pri}</priority></url>")
     xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(items) + "\n</urlset>\n")
-    resp = Response(xml, mimetype="application/xml; charset=utf-8")
+    resp = Response(xml, mimetype="application/xml")
     resp.headers["Cache-Control"] = "public, max-age=0, s-maxage=3600"
     return resp
