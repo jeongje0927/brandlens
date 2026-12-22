@@ -535,6 +535,42 @@ def _alloc_html(alloc, lang="ko", brand_ref="", budget=None, goal=None):
     return "".join(h)
 
 
+def _home_change_html(diff, lang, brand_slug):
+    """첫 화면 직후 1줄짜리 '주간 변동·원인 추적' 띠배너 — 이번 주 추천이 왜 바뀌었는지와 알림·원인 추적 링크."""
+    if not diff or not diff.get("available"):
+        return ""
+    ko = lang != "en"
+    alerts = [str(a) for a in (diff.get("alerts") or [])]
+    sm = diff.get("summary") or {}
+    if ko:
+        stat = next((a for a in alerts if a.startswith("질문 ")), f"질문 {sm.get('questions_total')}개 중 {sm.get('mentioned_cur')}개 언급(전주 {sm.get('mentioned_prev')}개) — 이탈 {sm.get('lost')}·진입 {sm.get('gained')}·하락 {sm.get('down')}·상승 {sm.get('up')}")
+        drop = next((a for a in alerts if a.startswith("하락 원인")), "")
+        cause = next((a for a in alerts if a.startswith("새로 인용된 원인 도메인")), "")
+        rival = next((a for a in alerts if a.startswith("새로 등장한 경쟁 브랜드")), "")
+        rise = next((a for a in alerts if a.startswith("상승 요인")), "")
+    else:
+        stat = next((a for a in alerts if a.lower().startswith("stated ") or "questions" in a), f"mentioned in {sm.get('mentioned_cur')} of {sm.get('questions_total')} questions (prev {sm.get('mentioned_prev')}) — lost {sm.get('lost')} · gained {sm.get('gained')} · down {sm.get('down')} · up {sm.get('up')}")
+        drop = next((a for a in alerts if "drop" in a.lower()), "")
+        cause = next((a for a in alerts if "newly cited" in a.lower() or "new domain" in a.lower()), "")
+        rival = next((a for a in alerts if "new rival" in a.lower() or "new competitor" in a.lower()), "")
+        rise = next((a for a in alerts if "rise" in a.lower() or "gained" in a.lower()), "")
+    bq = quote(str(brand_slug or ""), safe="")
+    wk = diff.get("week") or ""; pw = diff.get("prev_week") or ""
+    share_q = f"&amp;week={_e(wk)}&amp;prev={_e(pw)}" if wk and pw else ""
+    h = ['<section class="container home-change" id="weekly-change" aria-label="이번 주 주간 변동 요약">']
+    h.append('<div class="hc-main">')
+    h.append(f'<div class="kicker">WEEKLY DIFF &amp; CAUSE · {_e(pw)} → {_e(wk)} · {"출처: GenRank.com" if ko else "Source: GenRank.com"}</div>')
+    h.append(f'<p class="hc-line"><b>{"이번 주 추천은 왜 바뀌었나" if ko else "Why did the answers change?"}</b> — {_e(stat)}' + (f' &nbsp;·&nbsp; {_e(drop)}' if drop else "") + '</p>')
+    sub = " · ".join(x for x in (cause, rival) if x)
+    if sub:
+        h.append(f'<p class="hc-sub">{_e(sub)}' + (f' · {_e(rise)}' if rise else "") + '</p>')
+    h.append('</div><div class="hc-actions">')
+    h.append(f'<a class="btn btn-primary btn-sm" href="/api/diff.ics?brand={bq}&amp;language={lang}">{"매주 월 09:00 변동 알림 (.ics)" if ko else "Weekly change alert (.ics)"}</a>')
+    h.append(f'<a class="btn btn-outline btn-sm" href="/diff?brand={bq}&amp;language={lang}{share_q}">{"주간 변동·원인 추적 전체 →" if ko else "Open weekly diff →"}</a>')
+    h.append('</div></section>')
+    return "".join(h)
+
+
 def _home_ssr_main(lang, home, full_diag, error=None, alloc=None):
     up = home.get("user_problem") or {}
     wk = home.get("week_info") or {}
@@ -553,7 +589,7 @@ def _home_ssr_main(lang, home, full_diag, error=None, alloc=None):
     h.append(f'<h1 class="front-title">{"매주 월요일 오전 9시, 이번 주 홍보 예산 <em>" + _won(budget_krw, lang) + "</em>을 어디에 쓸지 정하는 배분표" if ko else "Monday 9:00 AM — where does this week&#39;s <em>" + _won(budget_krw, lang) + "</em> marketing budget go?"}</h1>')
     h.append(f'<p class="front-lede"><b>{"누가" if ko else "Who"}</b> {_e(up.get("who"))} &nbsp;·&nbsp; <b>{"언제" if ko else "When"}</b> {_e(when_txt)}</p>')
     h.append(f'<p class="front-lede-sub">{"6개 AI에 질문 20개 복붙 2시간 → 실제 GenRank.com 데이터로 " if ko else "2 hours of copy-pasting questions into 6 AI services → "}'
-             f'<b>{"30초 예산 배분표" if ko else "30-second budget allocation"}</b>{" · 화~금 실행 캘린더(.ics) · 매체별 PR 브리프(.md). 예산·목표를 바꾸면 즉시 재계산." if ko else " · Tue–Fri .ics calendar · PR brief (.md)."}</p>')
+             f'<b>{"30초 예산 배분표" if ko else "30-second budget allocation"}</b>{" · 예산·목표를 바꾸면 즉시 재계산." if ko else " · recalculates instantly."}</p>')
     h.append('<form class="search-box ssr-search" role="search" action="/" method="get">'
              f'<input type="text" name="q" id="home-search-input" placeholder="{"브랜드 이름을 입력하세요 (예: 스타벅스, 맘스터치, 교촌치킨)" if ko else "Search a brand (e.g. Starbucks)"}" aria-label="{"브랜드 검색" if ko else "Search brand"}">'
              f'<button type="submit" class="btn btn-primary">{"검색" if ko else "Search"}</button></form>')
@@ -570,12 +606,15 @@ def _home_ssr_main(lang, home, full_diag, error=None, alloc=None):
     h.append(f'<p class="aside-foot">{"매체 " if ko else ""}{len(alloc.get("channels") or [])}{"곳 · 지역 " if ko else " channels · "}{len(alloc.get("regions") or [])}{"곳 · 질문 " if ko else " regions · "}{len(alloc.get("rival_questions") or [])}{"개에 배분" if ko else " questions"} · '
              f'<a href="#allocator">{"배분표 내려가기 ↓" if ko else "See allocation ↓"}</a></p>')
     h.append('</aside></section>')
-    if home.get("findings") and home["findings"].get("html"):
-        h.append(f'<section class="container findings-wrap">{home["findings"]["html"]}</section>')
     if error:
         h.append(f'<section class="container"><div class="callout warn">{"실시간 진단 데이터를 불러오지 못했습니다" if ko else "Could not load live diagnosis"}: {_e(error)}</div></section>')
     elif full_diag:
+        # v5 순서: 히어로 → 이번 주 변동 1줄 → 예산 배분 시뮬레이터(첫 화면에서 바로 사용) → 발견 6 → 주간 변동 상세
+        if home.get("diff") and home["diff"].get("available"):
+            h.append(_home_change_html(home["diff"], lang, (alloc.get("brand") or {}).get("slug") or (home.get("diff").get("brand") or {}).get("slug")))
         h.append(f'<section class="container alloc-wrap home-alloc" id="allocator-wrap">{_alloc_html(alloc, lang, brand_ref=alloc.get("brand", {}).get("slug") or "", budget=budget_krw, goal=goal_id)}</section>')
+        if home.get("findings") and home["findings"].get("html"):
+            h.append(f'<section class="container findings-wrap">{home["findings"]["html"]}</section>')
         if home.get("diff") and home["diff"].get("html"):
             h.append(f'<section class="container diff-wrap">{home["diff"]["html"]}</section>')
         h.append('<section class="container ssr-briefing">')

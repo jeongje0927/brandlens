@@ -729,6 +729,36 @@
       </section>`;
   }
 
+  function homeChangeHtml(diff, home) {
+    // 첫 화면 직후 1줄 '주간 변동·원인 추적' 띠배너 — SSR의 _home_change_html 과 같은 내용
+    if (!diff || !diff.available) return '';
+    const ko = state.lang !== 'en';
+    const alerts = (diff.alerts || []).map(String);
+    const sm = diff.summary || {};
+    const stat = alerts.find((a) => a.startsWith('질문 ')) || (ko
+      ? `질문 ${sm.questions_total}개 중 ${sm.mentioned_cur}개 언급(전주 ${sm.mentioned_prev}개) — 이탈 ${sm.lost}·진입 ${sm.gained}·하락 ${sm.down}·상승 ${sm.up}`
+      : `mentioned in ${sm.mentioned_cur} of ${sm.questions_total} questions (prev ${sm.mentioned_prev}) — lost ${sm.lost} · gained ${sm.gained} · down ${sm.down} · up ${sm.up}`);
+    const drop = alerts.find((a) => a.startsWith('하락 원인')) || '';
+    const cause = alerts.find((a) => a.startsWith('새로 인용된 원인 도메인')) || '';
+    const rival = alerts.find((a) => a.startsWith('새로 등장한 경쟁 브랜드')) || '';
+    const rise = alerts.find((a) => a.startsWith('상승 요인')) || '';
+    const slug = (diff.brand && diff.brand.slug) || (home.allocation && home.allocation.brand && home.allocation.brand.slug) || '';
+    const q = `brand=${encodeURIComponent(slug)}&language=${state.lang}`;
+    const wkQ = (diff.week && diff.prev_week) ? `&week=${encodeURIComponent(diff.week)}&prev=${encodeURIComponent(diff.prev_week)}` : '';
+    const sub = [cause, rival, rise].filter(Boolean).join(' · ');
+    return `<section class="container home-change" id="weekly-change" aria-label="이번 주 주간 변동 요약">
+      <div class="hc-main">
+        <div class="kicker">WEEKLY DIFF &amp; CAUSE · ${esc(diff.prev_week || '')} → ${esc(diff.week || '')} · ${ko ? '출처: GenRank.com' : 'Source: GenRank.com'}</div>
+        <p class="hc-line"><b>${ko ? '이번 주 추천은 왜 바뀌었나' : 'Why did the answers change?'}</b> — ${esc(stat)}${drop ? ` &nbsp;·&nbsp; ${esc(drop)}` : ''}</p>
+        ${sub ? `<p class="hc-sub">${esc(sub)}</p>` : ''}
+      </div>
+      <div class="hc-actions">
+        <a class="btn btn-primary btn-sm" href="/api/diff.ics?${q}">${ko ? '매주 월 09:00 변동 알림 (.ics)' : 'Weekly change alert (.ics)'}</a>
+        <a class="btn btn-outline btn-sm" href="/diff?${q}${wkQ}">${ko ? '주간 변동·원인 추적 전체 →' : 'Open weekly diff →'}</a>
+      </div>
+    </section>`;
+  }
+
   async function renderHome(force) {
     stopLoader();
     state.view = 'home'; state.brand = null; state.cat = null; state.data = null;
@@ -751,8 +781,9 @@
       : (alloc0 ? allocatorHtml(alloc0) : `<div class="card" style="padding:20px;color:var(--muted)"><div class="spinner sm" style="display:inline-block;vertical-align:middle;margin-right:8px"></div>${esc(t('loadingTitle'))}</div>`);
     app.innerHTML = `
       ${frontPageHtml(budget, goalLabel, home)}
-      ${home.findings && home.findings.html ? `<section class="container findings-wrap">${home.findings.html}</section>` : ''}
+      ${homeChangeHtml(home.diff, home)}
       <section class="container alloc-wrap home-alloc" id="allocator-root">${allocHtml}</section>
+      ${home.findings && home.findings.html ? `<section class="container findings-wrap">${home.findings.html}</section>` : ''}
       ${home.diff && home.diff.html ? `<section class="container diff-wrap">${home.diff.html}</section>` : ''}
       <section class="home-section container">
         ${up.line ? `<div class="persona-banner"><span class="pulse"></span><b>${esc(up.who || '')}</b> — ${esc(up.line)}</div>` : ''}

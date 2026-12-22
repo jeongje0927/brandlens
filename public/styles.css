@@ -862,6 +862,21 @@ details.raw .resp-text { margin-top: 7px; background: var(--paper); border: 1px 
 .diff--page { border-top: 2px solid var(--ink); margin-top: 8px; }
 .diff-page .breadcrumb { margin: 12px 0 4px; }
 
+/* ---------- v5: 첫 화면 직후 '주간 변동·원인 추적' 1줄 띠배너 ---------- */
+.home-change { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 4px auto 6px; padding: 9px 16px; background: var(--forest-soft); border: 1px solid var(--ink); border-left: 4px solid var(--terracotta); }
+.home-change .kicker { font-size: 9.5px; letter-spacing: 0.07em; }
+.hc-main { min-width: 0; }
+.hc-line { margin: 2px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink); }
+.hc-line b { font-family: var(--serif); font-size: 14.5px; font-weight: 800; color: var(--ink); }
+.hc-sub { margin: 2px 0 0; font-size: 11px; line-height: 1.45; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 980px; }
+.hc-actions { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
+.btn-sm { padding: 5px 10px; font-size: 11.5px; }
+@media (max-width: 960px) {
+  .home-change { flex-direction: column; align-items: stretch; gap: 8px; }
+  .hc-sub { white-space: normal; overflow: visible; }
+  .hc-actions .btn { flex: 1 1 auto; text-align: center; }
+}
+
 /* ---------- v4 compact first-screen fit: 1440×900 에 발견 리포트 + 시뮬레이터 컨트롤 노출 ---------- */
 .finding-main { min-width: 0; }
 .findings-wrap { margin-top: 10px; }
