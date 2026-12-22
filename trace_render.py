@@ -109,6 +109,7 @@ def _verdict(case: dict) -> str:
       <h1 id="verdict-h" class="verdict-h">{_hero_headline(case)}</h1>
       <p class="verdict-sub">{esc(case["verdict_sub"])}</p>
       <p class="verdict-lede">{esc(case["lede"])}</p>
+      <p class="verdict-who"><span><b>쓰는 사람</b> AI 답변에서 우리 브랜드가 빠진 걸 발견한 1인·소규모 브랜드 담당자</span><span><b>여는 순간</b> 매주 월요일 09:00 주간 회의 직전 15분</span><span><b>하는 일</b> 빠진 AI·원인 매체 확인 → 투고 초안 복사</span></p>
       <p class="verdict-links">
         <a class="btn btn-sm" href="{_href(case["links"]["genrank_question"])}" target="_blank" rel="noopener">질문 페이지 ↗</a>
         <a class="btn btn-sm" href="{_href(case["links"]["genrank_category"])}" target="_blank" rel="noopener">카테고리 ‘{esc(case["category"]["name"])}’ ↗</a>
@@ -400,7 +401,7 @@ def _revisit(case: dict) -> str:
 def _others(case: dict) -> str:
     cards = []
     for b in case.get("other_brands") or []:
-        href = f'/?brand={quote(b["name"], safe="")}&q={quote(case["question"]["slug"], safe="")}'
+        href = f'/q/{quote(case["question"]["slug"], safe="")}/{quote(b["name"], safe="")}'
         rank = f'최고 {b["best_rank"]}위' if b.get("best_rank", 99) < 99 else '순위 —'
         ext = ""
         if b.get("slug"):

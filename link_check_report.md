@@ -1,8 +1,8 @@
 # GenRank.com 개별 링크 검증 리포트
 
-- 검증 시각: 2026-12-22 13:48 KST
+- 검증 시각: 2026-12-22 14:00 KST
 - 대상: 로컬 Flask + 스냅샷 폴백
-- 수집: 페이지 9개에서 렌더된 `https://www.genrank.com/ko-kr/{e|c|q}/…` 개별 링크 **26개** (e/ 23 · c/ 1 · q/ 2)
+- 수집: 페이지 13개에서 렌더된 `https://www.genrank.com/ko-kr/{e|c|q}/…` 개별 링크 **26개** (e/ 23 · c/ 1 · q/ 2)
 - 주소 규칙: `trace_engine.py` — `/ko-kr/q/{question.slug}`, `/ko-kr/e/{entity.slug}`, `/ko-kr/c/{category.key}` (API 응답의 slug·key를 그대로 URL 인코딩)
 - 화면 곳곳에 **출처: GenRank.com** 표기(마스트헤드 배지·판정 메타표·섹션 머리·각 브리프 근거 문장·푸터·.md·.ics·JSON `source`)
 
@@ -10,11 +10,15 @@
 
 | 경로 | HTTP | 크기 |
 |---|---|---|
-| `/` | 200 | 38,001 B |
-| `/?brand=블루보틀&q=coffee-brands-ko` | 200 | 38,550 B |
-| `/?brand=스타벅스&q=food-coffee-best-drip-bag` | 200 | 41,852 B |
-| `/?brand=테라로사&q=food-coffee-best-drip-bag` | 200 | 32,905 B |
-| `/?q=food-coffee-best-drip-bag` | 200 | 29,932 B |
+| `/` | 200 | 38,147 B |
+| `/?brand=블루보틀&q=coffee-brands-ko` | 200 | 38,752 B |
+| `/q/coffee-brands-ko/스타벅스` | 200 | 38,529 B |
+| `/q/coffee-brands-ko/블루보틀` | 200 | 38,752 B |
+| `/q/food-coffee-best-drip-bag/스타벅스` | 200 | 42,063 B |
+| `/q/food-coffee-best-drip-bag/테라로사` | 200 | 33,116 B |
+| `/q/food-coffee-best-drip-bag` | 200 | 30,064 B |
+| `/brand/스타벅스` | 200 | 38,464 B |
+| `/category/products-food-coffee` | 200 | 11,090 B |
 | `/how` | 200 | 8,488 B |
 | `/api/trace?brand=스타벅스&q=coffee-brands-ko` | 200 | 26,414 B |
 | `/api/trace?brand=스타벅스&q=coffee-brands-ko&format=md` | 200 | 8,524 B |
@@ -82,7 +86,7 @@
 | `https://www.genrank.com/ko-kr/c/products-food-coffee` | 200 | **커피 GenRank.com 순위** | 브랜드 518개 · 질문 8개 · 순위 1위 스타벅스 |
 
 - 나머지 엔티티 링크(e/ 23개)는 모두 위 스타벅스 엔티티 페이지와 같은 규칙(`/ko-kr/e/{entity.slug}`)으로, GenRank.com API v2 응답의 `entities[].slug`를 그대로 URL 인코딩한 값입니다. 질문 링크(`/ko-kr/q/{slug}`)와 카테고리 링크(`/ko-kr/c/{key}`)도 같은 규칙입니다.
-- 일반 HTTP 클라이언트는 GenRank.com의 Vercel Bot Mitigation에 막혀 429/403(`mitigated`)을 받지만, 실브라우저(Chrome)에서는 200과 제목이 확인됩니다.
+- 일반 HTTP 클라이언트는 GenRank.com의 Vercel Bot Mitigation에 막혀 429/403(`mitigated`/`challenge`)을 받지만, 실브라우저(Chrome)에서는 200과 제목이 확인됩니다.
 
 ## 5. 링크가 놓인 자리 (화면 구조)
 

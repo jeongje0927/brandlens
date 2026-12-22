@@ -20,7 +20,8 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 
 from genrank_api import ApiError
 from trace_pages import (
-    api_health, api_trace, api_trace_ics, error_page, page_home, page_how, robots_txt, sitemap_xml,
+    api_health, api_trace, api_trace_ics, error_page, page_brand_path, page_category, page_home, page_how,
+    page_trace_path, robots_txt, sitemap_xml,
 )
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -101,6 +102,21 @@ def _dispatch_api(name: str):
     return resp, status
 
 
+def _dispatch_page(page: str):
+    """Vercel rewrite 가 넘겨준 __page 파라미터 처리 (경로형 페이지 포함)."""
+    if page == "how":
+        return page_how(request.args)
+    if page == "robots":
+        return robots_txt()
+    if page == "sitemap":
+        return sitemap_xml()
+    if page == "trace":
+        return page_trace_path((request.args.get("__q") or "").strip(), (request.args.get("__brand") or "").strip())
+    if page == "category":
+        return page_category((request.args.get("__key") or "").strip())
+    return page_home(request.args)
+
+
 def _serve_public(path: str):
     full = os.path.normpath(os.path.join(PUBLIC_DIR, path))
     if full.startswith(PUBLIC_DIR + os.sep) and os.path.isfile(full):
@@ -118,14 +134,7 @@ def api_route(name):
         ep = (request.args.get("__ep") or "").strip()
         if ep in API_ROUTES:
             return _dispatch_api(ep)
-        pg = (request.args.get("__page") or "").strip()
-        if pg == "how":
-            return page_how(request.args)
-        if pg == "robots":
-            return robots_txt()
-        if pg == "sitemap":
-            return sitemap_xml()
-        return page_home(request.args)
+        return _dispatch_page((request.args.get("__page") or "").strip())
     return _dispatch_api(name)
 
 
@@ -144,6 +153,26 @@ def how_route():
     return page_how(request.args)
 
 
+@app.route("/q/<slug>", methods=["GET"])
+def q_page_route(slug):
+    return page_trace_path(slug)
+
+
+@app.route("/q/<slug>/<brand>", methods=["GET"])
+def q_brand_page_route(slug, brand):
+    return page_trace_path(slug, brand)
+
+
+@app.route("/brand/<brand>", methods=["GET"])
+def brand_page_route(brand):
+    return page_brand_path(brand)
+
+
+@app.route("/category/<key>", methods=["GET"])
+def category_page_route(key):
+    return page_category(key)
+
+
 @app.route("/", defaults={"path": ""}, methods=["GET"])
 @app.route("/<path:path>", methods=["GET"])
 def catch_all(path):
@@ -151,14 +180,7 @@ def catch_all(path):
         ep = (request.args.get("__ep") or "").strip()
         if ep in API_ROUTES:
             return _dispatch_api(ep)
-        pg = (request.args.get("__page") or "").strip()
-        if pg == "how":
-            return page_how(request.args)
-        if pg == "robots":
-            return robots_txt()
-        if pg == "sitemap":
-            return sitemap_xml()
-        return page_home(request.args)
+        return _dispatch_page((request.args.get("__page") or "").strip())
     if path.startswith("api/index.py/"):
         rest = path[len("api/index.py/"):].strip("/")
         if rest.startswith("api/"):
@@ -176,6 +198,15 @@ def catch_all(path):
         return page_home(request.args)
     if path == "how":
         return page_how(request.args)
+    segs = path.strip("/").split("/")
+    if len(segs) == 2 and segs[0] == "q":
+        return page_trace_path(segs[1])
+    if len(segs) == 3 and segs[0] == "q":
+        return page_trace_path(segs[1], segs[2])
+    if len(segs) == 2 and segs[0] == "brand":
+        return page_brand_path(segs[1])
+    if len(segs) == 2 and segs[0] == "category":
+        return page_category(segs[1])
     if "/" not in path and "." not in path:
         return page_home(request.args)
     return _serve_public(path)

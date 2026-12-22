@@ -8,22 +8,24 @@
 
 ![다시 찾아올 이유 — 매주 월요일 09:00 재역추적 .ics · 이 사건 저장(localStorage) · 공유 링크 복사 · 이 질문의 다른 브랜드(GenRank.com 링크)](https://raw.githubusercontent.com/jeongje0927/brandlens/main/preview_revisit.png)
 
-![휴대폰 390×844 — 첫 화면과 투고 초안](https://raw.githubusercontent.com/jeongje0927/brandlens/main/preview_mobile.png)
+![휴대폰 390×844 — 첫 화면](https://raw.githubusercontent.com/jeongje0927/brandlens/main/preview_mobile.png)
 
 ![휴대폰 390×844 — 투고 초안](https://raw.githubusercontent.com/jeongje0927/brandlens/main/preview_mobile_briefs.png)
 
 ![방법론 (/how) — 읽는 API 경로·계산 규칙·한계](https://raw.githubusercontent.com/jeongje0927/brandlens/main/preview_how.png)
 
+![카테고리 (/category/products-food-coffee) — 질문 8개 × 브랜드 개별 주소](https://raw.githubusercontent.com/jeongje0927/brandlens/main/preview_category.png)
+
 > **출처: GenRank.com** — 모든 AI 검색 지수·언급·인용 데이터는 [GenRank.com](https://www.genrank.com) **API v2**(`https://www.genrank.com/api/v2`)에서 제공됩니다.
 > 「GenRank 개발·영상 공모전 2027」 개발 트랙 출품작 (참가 번호 0158) · 체험: **https://brandlens-jeongje0927.vercel.app** · 소스: https://github.com/jeongje0927/brandlens · 시연: https://youtu.be/bitCkBDvw74
 > 화면 디자인 명세(색·글꼴·배치·실측): **[DESIGN.md](DESIGN.md)** · GenRank.com 개별 링크 검증: **[link_check_report.md](link_check_report.md)**
 
-**“AI가 우리 브랜드를 빼고 답했을 때, 대체 어디를 보고 그랬는지”** — 질문 하나 × 브랜드 하나를 고르면
-GenRank.com API v2의 **AI 서비스별 원답(엔티티·인용·응답 텍스트)**을 역으로 따라가
-**AI 6곳 중 몇 곳이 우리를 뺐는지 → 대신 1위로 부른 경쟁사 → 그 AI만 인용한 원인 출처 매체 → 우리가 없는 자리(도메인 diff) → 어디에 어떤 글을 올려야 다시 들어가는지(투고 가이드·초안)**까지 한 화면에서 보여주는 단일 기능 도구입니다.
+**매주 월요일 오전 9시, 주간 PR 회의 직전 15분.** AI 답변에서 우리 브랜드가 빠진 걸 처음 발견한 **1인·소규모 브랜드 담당자**가 “이번 주 어디에 무슨 글을 써야 다시 들어가지?”를 정할 때 여는 화면입니다.
+질문 하나 × 브랜드 하나를 고르면 GenRank.com API v2의 **AI 6개 서비스별 원답(엔티티·인용·응답 텍스트)**을 역으로 따라가
+**AI 6곳 중 몇 곳이 우리를 뺐는지 → 대신 1위로 부른 경쟁사 → 그 AI만 인용한 원인 출처 매체 → 우리가 없는 자리(도메인 diff) → 어디에 어떤 글을 올려야 다시 들어가는지(투고 가이드·초안)**까지 한 화면에서 보여주고, 바로 **복사·`.md` 내려받기**로 이어집니다.
 
-- **첫 화면이 곧 결과입니다.** 서버 렌더 첫 HTML에 판정·6개 AI 스탬프·체인 01~04가 들어 있어 JS 없이도 `curl`로 읽힙니다. 기본 사건은 **스타벅스 × “가장 좋은 커피 브랜드는?” (2026-12-20 주)**.
-- **공유·검색 가능한 주소** — 모든 사건은 `/?brand=브랜드&q=질문` 쿼리 주소로 열리고, 사이트맵·canonical·JSON-LD·OG 이미지가 같은 주소를 가리킵니다.
+- **첫 화면이 곧 결과입니다.** 서버 렌더 첫 HTML에 판정·6개 AI 스탬프·체인 01~04가 들어 있어 JS 없이도 `curl`로 읽힙니다. 기본 사건은 **스타벅스 × “가장 좋은 커피 브랜드는?” (2026-12-20 주)** — “AI 6곳 중 2곳이 스타벅스를 뺐습니다. 전주 5/6→4/6, Claude Haiku 5.5 7위→누락·GPT-6 Luna 2위→누락·Naver AI Tab 1위 진입”.
+- **항목별 개별 주소** — 질문 `/q/{질문}`, 질문×브랜드 `/q/{질문}/{브랜드}`, 브랜드 `/brand/{브랜드}`, 카테고리 `/category/{key}`, 방법론 `/how`, 쿼리 `/?brand=…&q=…`도 같은 화면. 모두 canonical·sitemap·JSON-LD를 갖습니다.
 - **다시 찾아올 이유** — 매주 월요일 09:00 재역추적 `.ics`(RRULE+VALARM), 사건 저장(localStorage), 공유 링크 복사, 주간 변화(전주 대비 새로 빠진 AI·새로 들어온 AI·순위 이동).
 
 ---
@@ -31,65 +33,73 @@ GenRank.com API v2의 **AI 서비스별 원답(엔티티·인용·응답 텍스�
 ## 0. 한 화면 요약 (텍스트 와이어프레임 — 1440×900 실측)
 
 ```
-┌─ 마스트헤드 60px: [마크] 왜 우리만 빠졌지? / AI 답변 역추적기 · 역추적기·방법론·투고 초안 · 측정 주 2026.12.20·완료 · ■ 출처: GenRank.com ┐
-├─ ① 사건 바 60~179px: CASE FILE 0158 · 2026.12.20 · coffee-brands-ko   [브랜드: 스타벅스] × [질문: 가장 좋은 커피 브랜드는? ▾] [역추적 →] │
+┌─ 마스트헤드 0~61px: [마크] 왜 우리만 빠졌지? / AI 답변 역추적기 · 역추적기·방법론·투고 초안 · 측정 주 2026.12.20·완료 · ■ 출처: GenRank.com ┐
+├─ ① 사건 바 61~179px: CASE FILE 0158 · 2026.12.20 · coffee-brands-ko   [브랜드: 스타벅스] × [질문: 가장 좋은 커피 브랜드는? ▾] [역추적 →] │
 │     이번 주 주목할 사건: 스타벅스×드립백(3곳 누락) · 블루보틀×커피 브랜드(3곳 누락) · 테라로사×드립백(2곳 누락) · 메가커피×커피 브랜드(2곳 누락)  │
-├─ ② 판정 179~549px:  [판정] 측정 주 2026년 12월 20일 주 · 완료 · 전주 5/6 → 이번 주 4/6  [Claude Haiku 5.5 7위→누락] [GPT-6 Luna 2위→누락] [Naver AI Tab 1위 진입] │
-│     # AI 6곳 중 2곳이 스타벅스를 뺐습니다.                    │ 메타표: 질문↗ · 카테고리 커피 1위/518 ↗ · 브랜드 스타벅스 ↗ · 근거 API · 출처: GenRank.com │
-│     대신 1위로 부른 브랜드: Claude Haiku 5.5 → La Colombe · GPT-6 Luna → 프릳츠 │                                │
-│     우리를 뺀 2곳의 인용 11건 중 한국어 도메인 2건, 해외 도메인 9건 — 가장 큰 원인 매체 ‘목록·랭킹 리뷰 매체’ 8곳(Claude Haiku 5.5) │                      │
-├─ ③ 01 · 6개 AI 서비스 스탬프 549~798px (6열): [누락 Claude Haiku 5.5 · 대신 1위 La Colombe] [포함 Gemini 3.5 Flash-Lite · 우리 1위] [누락 GPT-6 Luna · 대신 1위 프릳츠] [포함 Google AI Overviews · 우리 1위] [포함 Naver AI Tab · 우리 1위] [포함 Naver AI Briefing · 우리 5위] │
-├─ ④ 02 · 원인 추적 체인 798~2457px (5단계, 1px 세로선 연결) │
+├─ 02 판정 179~602px: [판정] 측정 주 2026년 12월 20일 주 · 완료 · 전주 5/6 → 이번 주 4/6 [Claude Haiku 5.5 7위→누락] [GPT-6 Luna 2위→누락] [Naver AI Tab 1위 진입] │
+│     # AI 6곳 중 2곳이 스타벅스를 뺐습니다.          │ 메타표: 질문↗ · 카테고리 커피 1위/518 ↗ · 브랜드 스타벅스 ↗ · 근거 API GET /questions/results?slugs=coffee-brands-ko&language=ko · 출처: GenRank.com · API v2 │
+│     대신 1위로 부른 브랜드: Claude Haiku 5.5 → La Colombe · GPT-6 Luna → 프릳츠 │                                             │
+│     우리를 뺀 2곳의 인용 11건 중 한국어 도메인 2건, 해외 도메인 9건 — 가장 큰 원인 매체 ‘목록·랭킹 리뷰 매체’ 8곳 │                                             │
+│     [쓰는 사람] AI 답변에서 우리 브랜드가 빠진 걸 발견한 1인·소규모 브랜드 담당자 [여는 순간] 매주 월요일 09:00 주간 회의 직전 15분 [하는 일] 빠진 AI·원인 매체 확인 → 투고 초안 복사 │
+│     [질문 페이지 ↗] [카테고리 '커피' ↗] GenRank.com에서 보기 ↗ │                                             │
+├─ 01 · 6개 AI 서비스 스탬프 602~850px (6열): [누락 Claude Haiku 5.5 · 대신 1위 La Colombe] [포함 Gemini 3.5 Flash-Lite · 우리 1위] [누락 GPT-6 Luna · 대신 1위 프릳츠] [포함 Google AI Overviews · 우리 1위] [포함 Naver AI Tab · 우리 1위] [포함 Naver AI Briefing · 우리 5위] │
+├─ 02 · 원인 추적 체인 850~2510px (5단계, 1px 세로선 연결) │
 │     01 질문 “가장 좋은 커피 브랜드는?” · GenRank.com 질문/카테고리 링크 · GET /questions/results?slugs=coffee-brands-ko&language=ko │
 │     02 빠진 AI — 2곳: Claude 원답 발췌 + 단서(“주로 미국 시장 기준이라…”) · GPT-6 원답 발췌(“하나만 고르라면 프릳츠…”)          │
 │     03 대신 추천된 경쟁사: Claude → 1위 La Colombe · 4위 Peet’s Coffee · 7위 Onyx Coffee Lab / GPT-6 → 1위 프릳츠 · 2위 커피리브레 (GenRank 엔티티 링크) │
 │     04 원인 출처 매체: Claude — 목록·랭킹 리뷰 8곳 + 백과 1곳 (homegrounds.co, foodnetwork.com, ringly.io, en.wikipedia.org … 한국어 0건) / GPT-6 — 경쟁 브랜드 공식 사이트 2곳 (fritz.co.kr, coffeelibre.kr) │
 │     05 우리가 없는 자리: 우리를 뺀 AI만 인용 11개 도메인 ↔ 우리를 넣은 AI만 인용 10개 도메인 · 겹치는 도메인 0개 (인용 11건 ↔ 20건) │
-├─ 05 03 · 다시 들어가려면 — 투고 가이드 & 초안 2457~3719px: 브리프 A(Claude·목록형 리뷰 매체) / 브리프 B(GPT-6·공식 사이트) — 어디에 어떤 글을(3단계) · 형식 · 제목 3안 · 3단락 초안 · 근거 인용 문장 · 체크리스트 5 · [이 초안 복사] · [전체 초안 .md 내려받기] │
-├─ 06 04 · 다시 찾아올 이유 3719~3963px: 매주 월 09:00 재역추적 .ics · 이 사건 저장 · 공유 링크 복사 · 저장한 사건 목록 │
-└─ 07 05 · 이 질문에서 다른 브랜드는? 3963~4314px: 8개 브랜드 카드(6곳 중 N곳 누락·최고 순위·GenRank.com 링크) → 누르면 바로 역추적
+├─ 03 · 다시 들어가려면 — 투고 가이드 & 초안 2510~3771px: 브리프 A(Claude·목록형 리뷰 매체) / 브리프 B(GPT-6·공식 사이트) — 어디에 어떤 글을(3단계) · 형식 · 제목 3안 · 3단락 초안 · 근거 인용 문장 · 체크리스트 5 · [이 초안 복사] · [전체 초안 .md 내려받기] · [전체 초안 복사] │
+├─ 04 · 다시 찾아올 이유 3771~4015px: 매주 월 09:00 재역추적 .ics · 이 사건 저장 · 공유 링크 복사 · 저장한 사건 목록 │
+└─ 05 · 이 질문에서 다른 브랜드는? 4015~4367px: 8개 브랜드 카드(6곳 중 N곳 누락·최고 순위·GenRank.com 링크) → 누르면 /q/{질문}/{브랜드}로 바로 역추적 · 푸터 4367~4551px
 ```
 
-- 실측(2026-12-22, 로컬 Playwright 1440×900): `scrollWidth = clientWidth = 1440`(가로 넘침 0), 콘솔 오류 0, 문서 높이 4,499px, `a[href^="https://www.genrank.com/"]` 21개(질문 4·카테고리 2·엔티티 15).
-- 390×844: `390 = 390`, 높이 10,146px, 콘솔 오류 0. `/how` 1440·390 모두 넘침 0.
+- 실측(2026-12-22, 로컬 Playwright 1440×900): `scrollWidth = clientWidth = 1440`(가로 넘침 0), 콘솔 오류 0, 문서 높이 **4,551px**, `a[href^="https://www.genrank.com/"]` 21개(질문 4·카테고리 2·엔티티 15). 첫 화면(0–900px)에 ①②③과 01 섹션 머리까지 노출(스탬프 하단 850px).
+
+### 휴대폰 390×844 화면 (텍스트 와이어프레임 — 실측)
+
+```
+0~57    마스트헤드(내비 숨김 · 출처 배지 유지)
+57~439  사건 바: 브랜드 [스타벅스] / 질문 [가장 좋은 커피 브랜드는? ▾] / [역추적 →] 각각 100% 폭 세로 배치 · 주목할 사건 칩 4개 줄바꿈
+439~1032 판정: [판정] 측정 주 … 완료 · 전주 5/6→4/6 칩 2줄 · "AI 6곳 중 / 2곳이 스타벅스를 뺐습니다." 2줄(557~637) · 대신 1위 · 원인 한 줄 · 쓰는 사람/여는 순간/하는 일 3줄 · 버튼 3개
+1032~1600 스탬프 2열×3행 (Claude·Gemini / GPT-6·Google AIO / Naver AI Tab·Briefing)
+1600~4678 원인 추적 체인 5단계 (번호 상자 32px·세로선 left 16px · 02 빠진 AI 카드 1열 · 03 경쟁사 1행씩 · 04 원인 매체 도메인 줄바꿈 · 05 diff 1열)
+4678~8130 투고 가이드 & 초안 (브리프 1열, 폭 358px · 제목 3안·3단락·근거 인용·체크리스트)
+8130~8732 다시 찾아올 이유 (카드 1열 · 버튼 100% 폭)
+8732~9799 이 질문에서 다른 브랜드는? (2열 카드 → ≤420px 1열)
+9799~10239 푸터
+```
+
+- 390×844 실측: `scrollWidth = clientWidth = 390`(가로 넘침 0), 높이 10,239px, 콘솔 오류 0. `/category/products-food-coffee` 390=390(높이 1,776px), `/how` 390=390(높이 2,145px).
 
 ---
 
-## 1. 실행 방법 (빠른 시작)과 GenRank.com API 경로
+## 1. 실행 방법 (빠른 시작)과 GenRank.com API v2 경로 (5개)
 
 ```bash
 cd work_genrank_app
 python3 -m pip install -r requirements.txt        # Flask, requests, gunicorn
 export GENRANK_API_KEY="여기에_본인_키"             # 서버 환경변수 전용 — 저장소·화면에는 키 값 없음
 python3 app.py                                    # → http://127.0.0.1:8000
-curl -s "http://127.0.0.1:8000/?brand=스타벅스&q=coffee-brands-ko" | head -c 400   # SSR 첫 HTML에 판정·스탬프·체인
+curl -s "http://127.0.0.1:8000/q/coffee-brands-ko/스타벅스" | head -c 400   # SSR 첫 HTML에 판정·스탬프·체인
 ```
 
-- **Vercel 배포**: `main` push → `vercel.json` rewrite(`/api/:ep` → `/api/index.py?__ep=:ep`, `/how`·`/`·그 외 → `?__page=…`) → `api/index.py`가 루트 `app.py`의 Flask `app` 노출, `public/` 정적 파일(`styles.css`·`app.js`·`og.png`)은 Vercel 파일시스템이 먼저 서빙. 환경변수 `GENRANK_API_KEY`만 설정(`.env.example` 참고, 값 비어 있음).
+### GenRank.com API v2 경로 (이 앱이 호출하는 전부)
+
+| # | 호출 (Base: `https://www.genrank.com/api/v2`) | 쓰는 곳 | 응답에서 쓰는 값 |
+|---|---|---|---|
+| 1 | `GET /questions/results?slugs=coffee-brands-ko,food-coffee-best-capsule-coffee,…&language=ko` | 이번 주 AI 6개 서비스별 원답(활성 질문 8개 일괄, 1질문=1건) | `responses[].entities`(포함/누락·순위) · `responses[].citations`(도메인·URL·제목·type) · `responses[].response_text`(발췌) · `models[]` |
+| 2 | `GET /questions/{slug}/results?language=ko&week=2026-12-13` | 전주 원답 — 주간 변화(새로 빠진 AI·새로 들어온 AI·순위 이동) | 전주 `entities`·`rank` |
+| 3 | `GET /categories/products-food-coffee/questions?language=ko&limit=100` | 질문 목록(활성 8개) | `questions[].slug`·`text`·`status` |
+| 4 | `GET /categories/products-food-coffee/rankings?language=ko&limit=100` | 카테고리 순위 문맥(“1위 / 518개 브랜드”) | `rankings[].rank`·`total` |
+| 5 | `GET /categories/{key}?language=ko` · `GET /runs?language=ko&weeks=8` | 카테고리 이름 · 최신 완료 측정 주 | `category.name_ko` · `runs[].week_start`·`status` |
+
+- **Vercel 배포**: `main` push → `vercel.json` rewrite(`/api/:ep` → `/api/index.py?__ep=:ep`, `/q/:slug/:brand`·`/q/:slug`·`/brand/:brand`·`/category/:key`·`/how`·`/` → `?__page=…`) → `api/index.py`가 루트 `app.py`의 Flask `app` 노출, `public/` 정적 파일(`styles.css`·`app.js`·`og.png`)은 Vercel 파일시스템이 먼저 서빙. 환경변수 `GENRANK_API_KEY`만 설정(`.env.example` 참고, 값 비어 있음).
 - **요구 사항**: Python 3.10+, `requirements.txt`. DB·빌드 도구·외부 JS/CSS 라이브러리 0.
-- **로컬 확인 포인트**: `/` · `/?brand=블루보틀&q=coffee-brands-ko` · `/?brand=스타벅스&q=food-coffee-best-drip-bag` · `/?q=food-coffee-best-drip-bag`(브랜드 자동) · `/how` · `/api/trace?brand=스타벅스&q=coffee-brands-ko` · `…&format=md` · `…&render=1` · `/api/trace.ics?brand=스타벅스&q=coffee-brands-ko` · `/api/health` · `/robots.txt` · `/sitemap.xml` · `/og.png`.
+- **로컬 확인 포인트**: `/` · `/q/coffee-brands-ko` · `/q/coffee-brands-ko/스타벅스` · `/q/coffee-brands-ko/블루보틀` · `/q/food-coffee-best-drip-bag/스타벅스` · `/brand/모모스커피` · `/category/products-food-coffee` · `/how` · `/?brand=스타벅스&q=coffee-brands-ko` · `/api/trace?brand=스타벅스&q=coffee-brands-ko` · `…&format=md` · `…&render=1` · `/api/trace.ics?brand=스타벅스&q=coffee-brands-ko` · `/api/health` · `/robots.txt` · `/sitemap.xml` · `/og.png`.
 - **스냅샷 폴백만으로 로컬 확인**: `GENRANK_API_BASE=http://127.0.0.1:9/api/v2 GENRANK_API_KEY=dummy GENRANK_TIMEOUT=1 python3 app.py` → 전 경로 200 (`snapshot_data.py` 13키, 측정 주 2026-12-20).
 - **스냅샷 갱신**: `GENRANK_API_KEY=… python3 tools/build_snapshot.py` (2.15초 pacing, 429 20초 재시도).
-
-**`genrank_api.py` → `genrank_get(path, params, ttl)`** — 모든 GenRank.com 호출이 지나는 유일한 함수(키는 `os.environ["GENRANK_API_KEY"]`에서만):
-
-```python
-GENRANK_BASE = os.environ.get("GENRANK_API_BASE", "https://www.genrank.com/api/v2").rstrip("/")   # 38행
-def genrank_get(path: str, params=None, ttl: int | None = None):                                     # 87행
-    ...
-    resp = requests.get(f"{GENRANK_BASE}/{path}", params=pairs,                                      # 116행
-                        headers={"Authorization": f"Bearer {key}", ...},                             # 키는 서버 환경변수 전용
-                        timeout=UPSTREAM_TIMEOUT)
-```
-
-- **캐시·갱신**: `ETag(If-None-Match) + TTL 메모리 캐시`(기본 1800s), 304 재사용, 429/5xx/연결 실패는 만료 캐시·스냅샷으로 저하. `latest_week()`(`/runs?language=ko&weeks=8`)가 최신 완료 주를, `completed_weeks()`가 완료 주 목록(최신순)을 읽습니다. Vercel CDN `Cache-Control: public, s-maxage=1800, stale-while-revalidate=86400`.
-- **호출 경로 전체** (역추적 계산이 쓰는 5개):
-  - `GET /categories/products-food-coffee/questions?language=ko&limit=100` — 활성 질문 목록(8개)
-  - `GET /questions/results?slugs=…&language=ko` — 질문별 6개 AI 원답 일괄(entities · citations · response_text)
-  - `GET /questions/{slug}/results?language=ko&week={전주}` — 전주 원답(주간 변화 비교, 주 지정은 단일 질문 엔드포인트만 지원)
-  - `GET /categories/{key}/rankings?language=ko&limit=100` — 카테고리 순위(우리 브랜드 순위·전체 브랜드 수)
-  - `GET /categories/{key}?language=ko` · `GET /runs?language=ko&weeks=8` — 카테고리 이름·측정 주
-- API 키: `GENRANK_API_KEY` 환경변수에서만 읽습니다(`_api_key()`). 코드·저장소·HTML·JS·`vercel.json`·`snapshot_data.py`에 키 원문 없음(`grk_` 0건). `/api/health`는 키 존재 여부 boolean만 반환.
+- **API 키**: `genrank_api.py`의 `genrank_get()` 한 곳에서 `os.environ["GENRANK_API_KEY"]`만 읽습니다. 코드·저장소·HTML·JS·`vercel.json`·`snapshot_data.py`에 키 원문 없음(`grk_` 0건). `/api/health`는 키 존재 여부 boolean만 반환. ETag+TTL(1800s) 캐시, 304 재사용, 429/5xx/연결 실패는 만료 캐시·스냅샷으로 저하, Vercel CDN `Cache-Control: public, max-age=0, s-maxage=1800, stale-while-revalidate=86400`.
 
 ---
 
@@ -132,7 +142,7 @@ def genrank_get(path: str, params=None, ttl: int | None = None):                
 - **초안 3단락** — ① GenRank.com 수치·측정 주·카테고리 순위 ② 원인(인용 출처·경쟁사·한국어 도메인 수) ③ 요청과 근거 링크.
 - **근거 인용 문장** — “GenRank.com 2026-12-20 주간 측정에서 … (출처: GenRank.com)” 형식으로 그대로 붙일 수 있는 1문장.
 - **체크리스트 5** — 매체 담당자 확인 → 팩트시트 → 차별 사실 3개 → 출처 표기(품질·판매 순위로 표현하지 않기) → 2~4주 뒤 재역추적.
-- **복사·다운로드** — `data-action="copy-brief"`(브리프별 텍스트), `copy-md`(전체 `.md`), `/api/trace?brand=…&q=…&format=md`(다운로드), `/api/trace.ics`(매주 월요일 09:00 `RRULE:FREQ=WEEKLY;BYDAY=MO` + 15분 전 `VALARM`).
+- **바로 이어서 하는 동작** — 브리프별 `이 초안 복사`(클립보드) · `전체 초안 .md 내려받기`(=`/api/trace?brand=…&q=…&format=md`, `download` 속성) · `전체 초안 복사` · `/api/trace.ics`(매주 월요일 09:00 `RRULE:FREQ=WEEKLY;BYDAY=MO` + 15분 전 `VALARM`).
 - 브리프는 빠진 AI가 4곳 이상이면 화면에 상위 3곳만 표시하고 나머지는 `.md`에 담습니다.
 
 ---
@@ -143,27 +153,28 @@ def genrank_get(path: str, params=None, ttl: int | None = None):                
 - **스탬프**: 6개 AI 서비스 열마다 테두리 스탬프(`누락` 테라코타 / `포함` 포레스트, −2° 회전) + 대신 1위 또는 우리 순위.
 - **체인**: 44px 번호 상자 + 1px 세로선, 01~05 단계가 `질문 → 빠진 AI → 대신 부른 경쟁사 → 원인 출처 → 우리가 없는 자리`로 이어짐.
 - **반응형**: ≤1120(히어로 1열·스탬프 3열·브리프 1열·다른 브랜드 2열) · ≤960(2단→1단) · ≤760(내비 숨김·스탬프 2열·폼 100% 폭·체인 번호 32px·`.how-table` 가로 스크롤) · ≤420. 인쇄 규칙(버튼·입력기 숨김, `.brief` 분할 금지).
-- **JS(의존성 0, 303행)**: 사건 선택 → `/api/trace?render=1`(같은 SSR 조각)로 교체 + `history.pushState` + title·description·canonical·OG 갱신, 칩·다른 브랜드·저장 목록 클릭도 같은 방식, `popstate` 복원. 3초 지연 배너(`#slow-banner`)·25초 `AbortController` 타임아웃·오류 상자와 **다시 시도**. 클립보드 복사·localStorage(`wl_saved_cases`) 저장·삭제.
+- **JS(의존성 0)**: 사건 선택·칩·다른 브랜드·저장 목록 클릭 → `/api/trace?render=1`(같은 SSR 조각)로 교체 + `history.pushState`(`/q/{질문}/{브랜드}`) + title·description·canonical·OG 갱신, `popstate` 복원. 3초 지연 배너(`#slow-banner`)·25초 `AbortController` 타임아웃·오류 상자와 **다시 시도**. 클립보드 복사·localStorage(`wl_saved_cases`) 저장·삭제.
 - **빈 결과/실패 안내**: 브랜드가 어떤 답변에도 없으면 “AI 6곳 모두가 {브랜드}를 뺐습니다”(6/6 누락 사건으로 정상 렌더), 모두 넣었으면 “AI 6곳 모두가 {브랜드}를 넣었습니다” + 방어 모니터링 안내, 질문을 찾지 못하면 404 안내 페이지와 기본 사건 링크, 업스트림 오류는 코드·재시도 안내 페이지.
 
 ---
 
 ## 5. 검색 노출(SEO) · GenRank.com 연결 · 안정성
 
-- **SEO**: 전 페이지 SSR — `X-Robots-Tag: index, follow`, `<meta name="robots" content="index, follow, …">`, 페이지별 `<title>`·`description`·`canonical`·`og:*`·`twitter:*`·`hreflang=ko/x-default`·JSON-LD(`WebApplication` + `BreadcrumbList` + `Article`/`citation`), `/robots.txt`(Sitemap), `/sitemap.xml`(**40 URL** = 홈 · `/how` · 8개 활성 질문 `/?q=…` · 질문별 상위 4개 브랜드 `/?brand=…&q=…`), `/og.png`(1200×630, `tools/make_og.py`).
-- **GenRank.com 개별 링크** (`trace_engine.py` 56~62행): `/ko-kr/q/{질문 slug}`, `/ko-kr/e/{엔티티 slug}`, `/ko-kr/c/{카테고리 key}`. 위치: 판정 메타표·01 섹션 머리(“원답 페이지 ↗”)·03 경쟁사 이름·05 다른 브랜드 카드·`.md`·`.ics`. 첫 화면에만 21개, 저장소 검증은 `tools/verify_links.py` → `link_check_report.md` (26개 개별 링크 수집 e/23·c/1·q/2, 일반 HTTP는 Vercel Bot Mitigation으로 429/403 → `mitigated` 기록, 실브라우저 Chrome에서 질문·스타벅스 엔티티·카테고리 200 제목 확인). 모든 화면에 **출처: GenRank.com** 배지.
-- **안정성**: `snapshot_cache.py` + `snapshot_data.py`(13키 gzip+base64 360KB, 측정 주 2026-12-20) — 업스트림 연결 불가 상태에서도 `/`·`/how`·`/?brand=…`·`/?q=…`·`/api/trace`·`format=md`·`render=1`·`/api/trace.ics`·`/api/health`·`/robots.txt`·`/sitemap.xml`·정적 3종 **전부 200**(실측). 429·5xx는 만료 캐시·스냅샷으로 저하, 키 누락은 503 `SERVER_KEY_MISSING` 안내.
+- **개별 주소(경로형 + 쿼리)**: `/q/{질문 slug}` · `/q/{질문 slug}/{브랜드}` · `/brand/{브랜드}` · `/category/{key}` · `/how` · `/?brand=…&q=…` — 모두 같은 SSR 화면. canonical은 경로형 주소(`/q/coffee-brands-ko/%EC%8A%A4%ED%83%80%EB%B2%85%EC%8A%A4` 등)로 통일.
+- **SEO**: 전 페이지 SSR — `X-Robots-Tag: index, follow`, `<meta name="robots" content="index, follow, …">`, 페이지별 `<title>`·`description`·`canonical`·`og:*`·`twitter:*`·`hreflang=ko/x-default`·JSON-LD(`WebApplication` + `BreadcrumbList`(역추적기→질문→브랜드) + `Article`/`citation`), `/robots.txt`(Sitemap), `/sitemap.xml`(**69 URL** = 홈·`/how`·`/category/products-food-coffee`·8개 질문 `/q/{slug}`·질문별 상위 4개 브랜드 `/q/{slug}/{브랜드}`·브랜드 `/brand/{브랜드}`), `/og.png`(1200×630, `tools/make_og.py`).
+- **GenRank.com 개별 링크** (`trace_engine.py` 56~62행): `/ko-kr/q/{질문 slug}`, `/ko-kr/e/{엔티티 slug}`, `/ko-kr/c/{카테고리 key}`. 위치: 판정 메타표·01 섹션 머리(“원답 페이지 ↗”)·03 경쟁사 이름·05 다른 브랜드 카드·`.md`·`.ics`. 첫 화면에만 21개, 저장소 검증은 `tools/verify_links.py` → `link_check_report.md` (13개 페이지에서 26개 개별 링크 수집 e/23·c/1·q/2, 일반 HTTP는 Vercel Bot Mitigation으로 429 → `mitigated` 기록, 실브라우저 Chrome에서 질문·스타벅스 엔티티·카테고리 200 제목 확인). 모든 화면에 **출처: GenRank.com** 배지.
+- **안정성**: `snapshot_cache.py` + `snapshot_data.py`(13키 gzip+base64 360KB, 측정 주 2026-12-20) — 업스트림 연결 불가 상태에서도 `/`·`/how`·`/q/…`·`/brand/…`·`/category/…`·`/api/trace`·`format=md`·`render=1`·`/api/trace.ics`·`/api/health`·`/robots.txt`·`/sitemap.xml`·정적 3종 **전부 200**(실측). 429·5xx는 만료 캐시·스냅샷으로 저하, 키 누락은 503 `SERVER_KEY_MISSING` 안내.
 - **키 보안**: 저장소 전체 `grep -rnI -E "grk_[A-Za-z0-9]"` → 0건. `/api/health`는 `api_key_configured` boolean만. `snapshot_data.py`는 응답 본문만 압축.
 
 ---
 
 ## 6. 검증 결과 (2026-12-22)
 
-- **SSR**: `curl -s /` → 200, `x-robots-tag: index, follow`, 47KB HTML에 “AI 6곳 중 2곳이 스타벅스를 뺐습니다”·6개 서비스 이름·`homegrounds.co`·`fritz.co.kr`·“투고 가이드”·“출처: GenRank.com”·GenRank 링크 3종 포함.
-- **경로 200**: `/` · `/?brand=블루보틀&q=coffee-brands-ko`(“3곳이 블루보틀을 뺐습니다”) · `/?brand=스타벅스&q=food-coffee-best-drip-bag` · `/?q=food-coffee-best-drip-bag`(자동: 모모스커피) · `/?brand=아무개브랜드&q=…`(6/6 누락) · `/how` · `/api/trace`(JSON 33KB) · `format=md`(8.5KB `text/markdown`) · `render=1`(43KB) · `/api/trace.ics`(1.3KB `text/calendar`, `RRULE:FREQ=WEEKLY;BYDAY=MO`, `VALARM`) · `/api/health` · `/robots.txt` · `/sitemap.xml`(40 URL). 없는 질문은 404 안내 페이지.
-- **Playwright 실브라우저(로컬 1440×900·390×844, 스냅샷 모드)**: 콘솔 오류 0; 질문 변경(스타벅스×드립백 → 3곳 누락) · 브랜드 변경(블루보틀 → 3곳 누락) · 칩 클릭(테라로사) · 다른 브랜드 카드 클릭(모모스커피)에서 h1·URL·title 갱신 확인; `이 사건 저장` → `localStorage.wl_saved_cases = [{"brand":"스타벅스","q":"coffee-brands-ko","qtext":"가장 좋은 커피 브랜드는?","week":"2026-12-20","omitted":2,"total":6,…}]`, 새로고침 후 유지; 공유 링크·브리프·전체 `.md`(8,524자) 클립보드 복사 확인; 390px 가로 넘침 0.
+- **SSR**: `curl -s /q/coffee-brands-ko/스타벅스` → 200, `x-robots-tag: index, follow`, 49KB HTML에 “AI 6곳 중 2곳이 스타벅스를 뺐습니다”·6개 서비스 이름·`homegrounds.co`·`fritz.co.kr`·“투고 가이드”·“쓰는 사람/여는 순간”·“출처: GenRank.com”·GenRank 링크 3종 포함.
+- **경로 200**: `/` · `/q/coffee-brands-ko` · `/q/coffee-brands-ko/스타벅스` · `/q/coffee-brands-ko/블루보틀`(“3곳이 블루보틀을 뺐습니다”) · `/q/food-coffee-best-drip-bag/스타벅스` · `/q/food-coffee-best-drip-bag`(자동: 모모스커피) · `/brand/스타벅스` · `/brand/모모스커피`(→ 드립백 질문) · `/category/products-food-coffee`(질문 8개) · `/how` · `/?brand=아무개브랜드&q=…`(6/6 누락) · `/api/trace`(JSON 33KB) · `format=md`(8.5KB `text/markdown`) · `render=1`(43KB) · `/api/trace.ics`(1.3KB `text/calendar`, `RRULE:FREQ=WEEKLY;BYDAY=MO`, `VALARM`) · `/api/health` · `/robots.txt` · `/sitemap.xml`(69 URL). 없는 질문은 404/오류 안내 페이지.
+- **Playwright 실브라우저(로컬 1440×900·390×844, 스냅샷 모드)**: 콘솔 오류 0; 칩 클릭 → `/q/food-coffee-best-drip-bag/스타벅스`, 브랜드 변경 → `/q/coffee-brands-ko/블루보틀`(3곳 누락), 저장 목록 클릭 → 같은 주소로 즉시 교체 확인; `이 사건 저장` → `localStorage.wl_saved_cases`, 새로고침 후 유지; 공유 링크·브리프·전체 `.md`(8,524자) 클립보드 복사; 1440·390 가로 넘침 0.
 - **스냅샷 폴백**: 업스트림 차단(`GENRANK_API_BASE=http://127.0.0.1:9/api/v2`) 상태에서 위 전 경로 200 (13키).
-- **운영 배포 확인**: `https://brandlens-jeongje0927.vercel.app` — 이번 커밋 배포 후 curl/Playwright로 새 빌드(판정·스탬프·체인·`.md`·`.ics`) 확인 뒤 제출.
+- **운영 배포 확인**: `https://brandlens-jeongje0927.vercel.app` — 이번 커밋 배포 후 curl/Playwright로 새 빌드(판정·스탬프·체인·경로형 주소·`.md`·`.ics`) 확인 뒤 제출.
 
 ---
 
@@ -171,12 +182,12 @@ def genrank_get(path: str, params=None, ttl: int | None = None):                
 
 ```
 work_genrank_app/
-├── app.py               # Flask 진입점: 라우팅(/·/how·/api/trace·/api/trace.ics·/api/health·robots·sitemap·정적), 오류 처리
+├── app.py               # Flask 진입점: 라우팅(/ · /q/… · /brand/… · /category/… · /how · /api/trace · /api/trace.ics · /api/health · robots · sitemap · 정적), 오류 처리
 ├── genrank_api.py       # ★ GenRank.com API v2 클라이언트: genrank_get()(87행→requests.get 116행), ETag+TTL 캐시, latest_week, completed_weeks
-├── trace_engine.py      # ★ 사건 계산: compute_case()·classify_media()·pick_snippet()·get_question_bundle()·question_top_brands()·featured_cases() (617행)
-├── trace_brief.py       # ★ 투고 가이드·초안: build_briefs()·render_markdown()·build_watch_ics() (609행)
-├── trace_render.py      # ★ SSR HTML: render_case_inner()(사건 바·판정·스탬프·체인·브리프·재방문·다른 브랜드)·render_how_inner() (482행)
-├── trace_pages.py       # ★ 페이지·SEO·API: page_home()·page_how()·api_trace()·api_trace_ics()·sitemap_xml()·robots_txt()·error_page() (366행)
+├── trace_engine.py      # ★ 사건 계산: compute_case()·classify_media()·pick_snippet()·get_question_bundle()·question_top_brands()·featured_cases()·find_brand_question()
+├── trace_brief.py       # ★ 투고 가이드·초안: build_briefs()·render_markdown()·build_watch_ics()
+├── trace_render.py      # ★ SSR HTML: render_case_inner()(사건 바·판정·스탬프·체인·브리프·재방문·다른 브랜드)·render_how_inner()
+├── trace_pages.py       # ★ 페이지·SEO·API: _trace_page()·page_trace_path()·page_brand_path()·page_category()·page_how()·api_trace()·api_trace_ics()·sitemap_xml()·robots_txt()·error_page()
 ├── snapshot_cache.py    # stale-if-error 스냅샷 폴백 로더
 ├── snapshot_data.py     # 마지막 성공 응답 스냅샷 (gzip+base64, 측정 주 2026-12-20 · 13키 · 360KB)
 ├── api/index.py         # Vercel Python Serverless 진입점 (from app import app)
@@ -185,11 +196,11 @@ work_genrank_app/
 │   ├── verify_links.py    # ★ 렌더된 GenRank.com 개별 링크 수집 + HTTP 확인 → link_check_report.md
 │   └── make_og.py         # Pillow og.png(1200×630) 생성
 ├── public/
-│   ├── styles.css       # 디자인 시스템(토큰·레이아웃·컴포넌트·반응형·인쇄) 364행
-│   ├── app.js           # 사건 전환(fetch render=1·history)·복사·저장(localStorage)·지연 배너·타임아웃·재시도 303행
+│   ├── styles.css       # 디자인 시스템(토큰·레이아웃·컴포넌트·반응형·인쇄)
+│   ├── app.js           # 사건 전환(fetch render=1·history `/q/…`)·복사·저장(localStorage)·지연 배너·타임아웃·재시도
 │   └── og.png           # 1200×630 공유 이미지
 ├── preview_home.png · preview_chain.png · preview_briefs.png · preview_revisit.png (1440×900)
-├── preview_mobile.png · preview_mobile_briefs.png (390×844) · preview_how.png (1440×900)
+├── preview_mobile.png · preview_mobile_briefs.png (390×844) · preview_how.png · preview_category.png
 ├── DESIGN.md            # ★ 디자인 명세: 토큰·첫 화면 순서·실측·반응형·빈 결과/오류 문구
 ├── link_check_report.md # ★ GenRank.com 개별 링크 26개(e/23·c/1·q/2) + HTTP 결과 + 실브라우저 확인
 ├── requirements.txt · Procfile · vercel.json · .env.example · .gitignore

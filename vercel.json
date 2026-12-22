@@ -42,6 +42,22 @@
       "destination": "/api/index.py?__page=how"
     },
     {
+      "source": "/q/:slug/:brand",
+      "destination": "/api/index.py?__page=trace&__q=:slug&__brand=:brand"
+    },
+    {
+      "source": "/q/:slug",
+      "destination": "/api/index.py?__page=trace&__q=:slug"
+    },
+    {
+      "source": "/brand/:brand",
+      "destination": "/api/index.py?__page=trace&__brand=:brand"
+    },
+    {
+      "source": "/category/:key",
+      "destination": "/api/index.py?__page=category&__key=:key"
+    },
+    {
       "source": "/",
       "destination": "/api/index.py?__page=home"
     },

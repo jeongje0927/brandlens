@@ -10,14 +10,15 @@
 from __future__ import annotations
 
 import json
+import re
 from urllib.parse import quote
 
 from flask import Response, jsonify
 
 from genrank_api import _api_key, ApiError, latest_week
 from trace_engine import (
-    DEFAULT_BRAND, DEFAULT_QUESTION, SITE, SOURCE_LINE, compute_case, esc, featured_cases,
-    genrank_c_url, genrank_q_url, josa_eq, list_questions, question_top_brands, share_url,
+    DEFAULT_BRAND, DEFAULT_QUESTION, SITE, SOURCE_LINE, _category_name, compute_case, esc, featured_cases,
+    genrank_c_url, genrank_e_url, genrank_q_url, find_brand_question, josa_eq, list_questions, question_top_brands, share_url,
 )
 from trace_brief import build_briefs, build_watch_ics, next_monday_9kst, render_markdown
 from trace_render import render_case_inner, render_how_inner
@@ -154,27 +155,38 @@ def error_page(err) -> Response:
     return Response(html, status=int(status), mimetype="text/html")
 
 
-def page_home(args) -> Response:
-    brand_raw = (args.get("brand") or "").strip()
-    q_raw = (args.get("q") or "").strip()
+def _trace_page(brand_raw: str, q_raw: str, canonical_override: str | None = None) -> Response:
+    """브랜드 × 질문 사건 페이지(SSR). 쿼리(/?brand=&q=)와 경로(/q/<질문>/<브랜드>) 모두 이 함수로 들어온다."""
+    brand_raw = (brand_raw or "").strip()
+    q_raw = (q_raw or "").strip()
     q = q_raw or DEFAULT_QUESTION
     brand = brand_raw or ("" if q_raw else DEFAULT_BRAND)
     try:
         case = compute_case(brand, q)
     except ApiError as e:
-        # 잘못된 질문·브랜드 → 홈 기본 사건으로 안내하며 404는 내지 않는다(검색 로봇·공유 링크 대비)
+        # 잘못된 질문 → 404 안내 페이지(검색 로봇·공유 링크 대비), 업스트림 오류는 그대로 올린다
         if e.status in (400, 404):
             return _not_found_page(str(e.message))
         raise
     briefs = build_briefs(case)
     featured = featured_cases(exclude=(case["brand"], case["question"]["slug"]), limit=4)
     inner = render_case_inner(case, briefs, featured)
-    canonical = (SITE + "/?" + ("brand=" + quote(case["brand"], safe="") + "&" if brand_raw else "") + "q=" + quote(case["question"]["slug"], safe=""))
-    if not brand_raw and not q_raw:
+    qslug = case["question"]["slug"]
+    if canonical_override:
+        canonical = canonical_override
+    elif not brand_raw and not q_raw:
         canonical = SITE + "/"
+    elif brand_raw:
+        canonical = f"{SITE}/q/{quote(qslug, safe='')}/{quote(case['brand'], safe='')}"
+    else:
+        canonical = f"{SITE}/q/{quote(qslug, safe='')}"
     title = f"왜 우리만 빠졌지? — {case['brand']} × \"{case['question']['text']}\" · AI {case['total_models']}곳 중 {case['omitted_count']}곳 누락 ({case['week_label']} 주)"
     desc = (f"{case['verdict']} {case['verdict_sub']} GenRank.com {case['week_label']} 주 실측 — "
             f"원인 출처 매체와 투고 초안까지. 출처: GenRank.com.")
+    crumbs = [{"@type": "ListItem", "position": 1, "name": "역추적기", "item": SITE + "/"}]
+    crumbs.append({"@type": "ListItem", "position": 2, "name": case["question"]["text"], "item": f"{SITE}/q/{quote(qslug, safe='')}"})
+    if brand_raw:
+        crumbs.append({"@type": "ListItem", "position": 3, "name": case["brand"], "item": canonical})
     ld = {
         "@context": "https://schema.org",
         "@graph": [
@@ -188,13 +200,7 @@ def page_home(args) -> Response:
                 "description": "GenRank.com API v2로 AI 6개 서비스 답변에서 브랜드가 빠진 이유를 인용 출처 역추적으로 추적하고 투고 초안을 만드는 도구.",
                 "isBasedOn": {"@type": "Dataset", "name": "GenRank.com AI Search Index", "url": "https://www.genrank.com", "creator": {"@type": "Organization", "name": "GenRank.com"}},
             },
-            {
-                "@type": "BreadcrumbList",
-                "itemListElement": [
-                    {"@type": "ListItem", "position": 1, "name": "역추적기", "item": SITE + "/"},
-                    {"@type": "ListItem", "position": 2, "name": case["question"]["text"], "item": canonical},
-                ],
-            },
+            {"@type": "BreadcrumbList", "itemListElement": crumbs},
             {
                 "@type": "Article",
                 "headline": title,
@@ -202,13 +208,77 @@ def page_home(args) -> Response:
                 "datePublished": case["week_start"],
                 "isAccessibleForFree": True,
                 "about": {"@type": "Thing", "name": case["brand"]},
-                "citation": [genrank_q_url(case["question"]["slug"]), genrank_c_url(case["category"]["key"])],
+                "citation": [genrank_q_url(case["question"]["slug"]), genrank_c_url(case["category"]["key"]), genrank_e_url(case["entity_slug"])] if case.get("entity_slug") else [genrank_q_url(case["question"]["slug"]), genrank_c_url(case["category"]["key"])],
                 "publisher": {"@type": "Organization", "name": "왜 우리만 빠졌지?"},
             },
         ],
     }
     head, foot = _head_tail(title, desc, canonical, ld)
     html = _shell("home", case["week_label"], head, inner, foot)
+    return Response(html, mimetype="text/html")
+
+
+def page_home(args) -> Response:
+    return _trace_page(args.get("brand") or "", args.get("q") or "")
+
+
+def page_trace_path(q: str, brand: str = "") -> Response:
+    """경로형 개별 주소: /q/<질문 slug> · /q/<질문 slug>/<브랜드>"""
+    canonical = f"{SITE}/q/{quote(q, safe='')}" + (f"/{quote(brand, safe='')}" if brand else "")
+    return _trace_page(brand, q, canonical)
+
+
+def page_brand_path(brand: str) -> Response:
+    """경로형 브랜드 주소: /brand/<브랜드> → 그 브랜드가 가장 높은 순위로 등장하는 질문과의 사건."""
+    canonical = f"{SITE}/brand/{quote(brand, safe='')}"
+    q = find_brand_question(brand) or DEFAULT_QUESTION
+    return _trace_page(brand, q, canonical)
+
+
+def page_category(key: str) -> Response:
+    """경로형 카테고리 주소: /category/<key> — 이 카테고리의 질문별 역추적 입구."""
+    key = (key or "").strip()
+    if not re.match(r"^[a-z0-9][a-z0-9-]{1,80}$", key):
+        return _not_found_page("잘못된 카테고리 주소입니다.")
+    try:
+        qs = list_questions(key)
+    except ApiError as e:
+        if e.status in (400, 404):
+            return _not_found_page(str(e.message))
+        raise
+    if not qs:
+        return _not_found_page("이 카테고리에 활성 질문이 없습니다.")
+    cat_name = _category_name(key)
+    cards = []
+    for q in qs[:12]:
+        try:
+            tops = question_top_brands(q["slug"], limit=3)
+        except ApiError:
+            tops = []
+        links = "".join(
+            f'<a class="dom-chip" href="/q/{quote(q["slug"], safe="")}/{quote(t["name"], safe="")}">{esc(t["name"])} · {t["included"]}/6</a>'
+            for t in tops
+        )
+        cards.append(
+            f'<article class="cat-card"><a class="cat-q" href="/q/{quote(q["slug"], safe="")}"><b>{esc(q["text"])}</b><span>/q/{esc(q["slug"])}</span></a>'
+            f'<div class="cat-brands">{links}</div></article>'
+        )
+    inner = f'''
+  <article class="how">
+    <header class="how-head">
+      <span class="kicker">CATEGORY — {esc(key)} · {esc(SOURCE_LINE)}</span>
+      <h1>‘{esc(cat_name)}’ 질문 {len(qs)}개 — 질문마다 ‘왜 우리만 빠졌지?’를 열어 보세요</h1>
+      <p class="how-lede">질문을 누르면 그 질문에서 가장 많이 언급된 브랜드의 역추적이 열립니다. 브랜드 칩(언급 6곳 중 N곳)을 누르면 질문 × 브랜드 사건으로 바로 갑니다. 모든 데이터 출처: GenRank.com API v2 · 측정 주 {esc(latest_week("ko").get("label", ""))}.</p>
+    </header>
+    <section class="cat-grid">{"".join(cards)}</section>
+  </article>'''
+    canonical = f"{SITE}/category/{quote(key, safe='')}"
+    title = f"카테고리 ‘{cat_name}’ — 질문 {len(qs)}개 · 왜 우리만 빠졌지? AI 답변 역추적기"
+    desc = f"GenRank.com ‘{cat_name}’ 카테고리의 활성 질문 {len(qs)}개와 질문별 언급 상위 브랜드. 질문마다 AI 6곳 중 몇 곳이 브랜드를 뺐는지 역추적합니다. 출처: GenRank.com."
+    ld = {"@context": "https://schema.org", "@type": "CollectionPage", "name": title, "inLanguage": "ko", "url": canonical,
+          "isPartOf": {"@type": "WebApplication", "name": "왜 우리만 빠졌지? — AI 답변 역추적기", "url": SITE + "/"}}
+    head, foot = _head_tail(title, desc, canonical, ld)
+    html = _shell("category", latest_week("ko").get("label", ""), head, inner, foot)
     return Response(html, mimetype="text/html")
 
 
@@ -310,7 +380,7 @@ def api_trace(args) -> Response:
         inner = render_case_inner(case, briefs, featured)
         title = f"왜 우리만 빠졌지? — {case['brand']} × \"{case['question']['text']}\" · AI {case['total_models']}곳 중 {case['omitted_count']}곳 누락 ({case['week_label']} 주)"
         desc = f"{case['verdict']} {case['verdict_sub']} GenRank.com {case['week_label']} 주 실측 — 원인 출처 매체와 투고 초안까지. 출처: GenRank.com."
-        canonical = SITE + "/?" + ("brand=" + quote(case["brand"], safe="") + "&" if brand else "") + "q=" + quote(case["question"]["slug"], safe="")
+        canonical = f"{SITE}/q/{quote(case['question']['slug'], safe='')}" + (f"/{quote(case['brand'], safe='')}" if brand else "")
         return jsonify({"ok": True, "html": inner, "title": title, "description": desc, "canonical": canonical,
                         "brand": case["brand"], "q": case["question"]["slug"], "week_label": case["week_label"],
                         "verdict": case["verdict"]})
@@ -346,15 +416,23 @@ def sitemap_xml() -> Response:
         qs = list_questions()
     except ApiError:
         qs = []
+    brand_pages: set[str] = set()
     for q in qs[:12]:
         slug = q["slug"]
-        urls.append((f"{SITE}/?q={quote(slug, safe='')}", "0.8"))
+        urls.append((f"{SITE}/q/{quote(slug, safe='')}", "0.8"))
         try:
             tops = question_top_brands(slug, limit=4)
         except ApiError:
             tops = []
         for b in tops:
-            urls.append((share_url(b["name"], slug), "0.7"))
+            urls.append((f"{SITE}/q/{quote(slug, safe='')}/{quote(b['name'], safe='')}", "0.7"))
+            brand_pages.add(b["name"])
+    try:
+        urls.append((f"{SITE}/category/{quote(DEFAULT_CATEGORY, safe='')}", "0.8"))
+    except Exception:
+        pass
+    for b in sorted(brand_pages):
+        urls.append((f"{SITE}/brand/{quote(b, safe='')}", "0.6"))
     items = []
     for loc, pri in urls:
         lastmod = f"<lastmod>{week}</lastmod>" if week else ""

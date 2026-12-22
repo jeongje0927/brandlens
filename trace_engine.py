@@ -567,6 +567,30 @@ def josa_eq(word: str, after: str, without: str) -> str:
     return without
 
 
+def find_brand_question(brand: str, lang: str = "ko") -> str | None:
+    """브랜드 페이지(/brand/<브랜드>)용 — 그 브랜드가 가장 높은 순위로 등장하는 활성 질문을 찾는다."""
+    bkey = norm(brand)
+    if not bkey:
+        return None
+    best = None
+    try:
+        qs = list_questions(lang=lang)
+    except ApiError:
+        return None
+    for item in qs:
+        try:
+            cur = get_question_bundle(item["slug"], lang)["current"]
+        except ApiError:
+            continue
+        for resp in cur.get("responses") or []:
+            for e in resp.get("entities") or []:
+                if norm(e.get("name")) == bkey or norm(e.get("slug")) == bkey:
+                    rk = e.get("rank") if isinstance(e.get("rank"), int) else 999
+                    if best is None or rk < best[1]:
+                        best = (item["slug"], rk)
+    return best[0] if best else None
+
+
 def question_top_brands(q: str, lang: str = "ko", limit: int = 4) -> list[dict]:
     """질문 하나의 이번 주 원답만 읽어 언급 상위 브랜드를 돌려준다(사이트맵·자동 브랜드용, 전주 호출 없음)."""
     bundle = get_question_bundle(q, lang)
@@ -610,7 +634,7 @@ def featured_cases(lang: str = "ko", exclude: tuple[str, str] | None = None, lim
             "omitted": c["omitted_count"],
             "total": c["total_models"],
             "verdict": c["verdict"],
-            "href": f"/?brand={quote(c['brand'], safe='')}&q={quote(c['question']['slug'], safe='')}",
+            "href": f"/q/{quote(c['question']['slug'], safe='')}/{quote(c['brand'], safe='')}",
         })
         if len(out) >= limit:
             break

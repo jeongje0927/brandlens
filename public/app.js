@@ -112,7 +112,7 @@
         if (old) old.remove();
         updateHead(data);
         if (push !== false) {
-          var url = "/?" + new URLSearchParams({ brand: data.brand, q: data.q }).toString();
+          var url = "/q/" + encodeURIComponent(data.q) + (data.brand ? "/" + encodeURIComponent(data.brand) : "");
           history.pushState({ brand: data.brand, q: data.q }, "", url);
         }
         renderSaved();
@@ -177,7 +177,7 @@
       var span = document.createElement("span");
       span.className = "saved-item";
       var a = document.createElement("a");
-      a.href = "/?" + new URLSearchParams({ brand: it.brand, q: it.q }).toString();
+      a.href = "/q/" + encodeURIComponent(it.q) + "/" + encodeURIComponent(it.brand);
       a.textContent = it.brand + " × " + (it.qtext || it.q);
       var meta = document.createElement("span");
       meta.textContent = (it.week || "") + (typeof it.omitted === "number" ? " · " + it.omitted + "/" + it.total + " 누락" : "");
@@ -276,6 +276,14 @@
             loadCase(u.searchParams.get("brand") || "", u.searchParams.get("q") || "", true);
           }
         } catch (e) { /* noop */ }
+      } else if (href.indexOf("/q/") === 0) {
+        var segs = href.split("?")[0].split("/").filter(Boolean);
+        if (segs[0] === "q" && segs[1]) {
+          try {
+            ev.preventDefault();
+            loadCase(segs[2] ? decodeURIComponent(segs[2]) : "", decodeURIComponent(segs[1]), true);
+          } catch (e2) { /* noop */ }
+        }
       }
     }
   });
@@ -290,9 +298,18 @@
     }
   });
 
-  window.addEventListener("popstate", function () {
+  function stateFromLocation() {
+    var m = location.pathname.match(/^\/q\/([^\/]+)(?:\/([^\/]+))?\/?$/);
+    if (m) {
+      return { brand: m[2] ? decodeURIComponent(m[2]) : "", q: decodeURIComponent(m[1]) };
+    }
     var p = new URLSearchParams(location.search);
-    loadCase(p.get("brand") || "", p.get("q") || "coffee-brands-ko", false);
+    return { brand: p.get("brand") || "", q: p.get("q") || "coffee-brands-ko" };
+  }
+
+  window.addEventListener("popstate", function () {
+    var st = stateFromLocation();
+    loadCase(st.brand, st.q, false);
   });
 
   if (document.readyState === "loading") {
