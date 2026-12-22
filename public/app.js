@@ -759,6 +759,20 @@
     </section>`;
   }
 
+  function findingsStripHtml(f) {
+    // 첫 화면용 6열 '이번 주 AI 검색 발견 6' 요약 띠 — SSR의 _home_findings_strip 과 같은 내용
+    const items = (f && f.items) || [];
+    if (!items.length) return '';
+    const ko = state.lang !== 'en';
+    const cells = items.slice(0, 6).map((it) => {
+      const st = (it.stats && it.stats[0]) || {};
+      return `<li class="fs-item"><span class="fs-no">${String(it.no || 0).padStart(2, '0')}</span><b class="fs-headline">${esc(it.headline)}</b><span class="fs-stat"><em>${esc(st.value || '')}</em> ${esc(st.label || '')}</span></li>`;
+    }).join('');
+    return `<section class="container findings-strip" id="findings-strip" aria-label="이번 주 AI 검색 발견 6 요약">
+      <div class="fs-head"><span class="kicker">FINDINGS — THIS WEEK IN AI SEARCH · ${ko ? '출처: GenRank.com' : 'Source: GenRank.com'}</span><a href="/findings${ko ? '' : '?lang=en'}">${ko ? '발견 6 전체 리포트 →' : 'Full findings report →'}</a></div>
+      <ol class="fs-grid">${cells}</ol></section>`;
+  }
+
   async function renderHome(force) {
     stopLoader();
     state.view = 'home'; state.brand = null; state.cat = null; state.data = null;
@@ -782,6 +796,7 @@
     app.innerHTML = `
       ${frontPageHtml(budget, goalLabel, home)}
       ${homeChangeHtml(home.diff, home)}
+      ${findingsStripHtml(home.findings)}
       <section class="container alloc-wrap home-alloc" id="allocator-root">${allocHtml}</section>
       ${home.findings && home.findings.html ? `<section class="container findings-wrap">${home.findings.html}</section>` : ''}
       ${home.diff && home.diff.html ? `<section class="container diff-wrap">${home.diff.html}</section>` : ''}

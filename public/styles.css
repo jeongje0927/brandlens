@@ -862,6 +862,29 @@ details.raw .resp-text { margin-top: 7px; background: var(--paper); border: 1px 
 .diff--page { border-top: 2px solid var(--ink); margin-top: 8px; }
 .diff-page .breadcrumb { margin: 12px 0 4px; }
 
+/* ---------- v6: 첫 화면 6열 '이번 주 AI 검색 발견 6' 요약 띠 ---------- */
+.findings-strip { margin: 2px auto 4px; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule); padding: 6px 0 8px; }
+.fs-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.fs-head .kicker { font-size: 9.5px; letter-spacing: 0.07em; }
+.fs-head a { font-size: 11px; font-weight: 700; color: var(--forest); white-space: nowrap; text-decoration: none; }
+.fs-grid { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.fs-item { padding: 0 10px; border-left: 1px solid var(--rule); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fs-item:first-child { padding-left: 0; border-left: 0; }
+.fs-no { font-family: var(--mono); font-size: 9.5px; font-weight: 700; color: var(--terracotta); }
+.fs-headline { font-family: var(--serif); font-size: 11.5px; line-height: 1.32; font-weight: 700; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.fs-stat { font-size: 10px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fs-stat em { font-family: var(--mono); font-style: normal; font-weight: 700; color: var(--terracotta); }
+@media (max-width: 1080px) {
+  .fs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; }
+  .fs-item:nth-child(3n+1) { padding-left: 0; border-left: 0; }
+}
+@media (max-width: 720px) {
+  .fs-grid { grid-template-columns: 1fr; row-gap: 6px; }
+  .fs-item, .fs-item:nth-child(3n+1) { padding: 6px 0 0; border-left: 0; border-top: 1px solid var(--rule); }
+  .fs-item:first-child { border-top: 0; padding-top: 0; }
+  .fs-headline { -webkit-line-clamp: 2; }
+}
+
 /* ---------- v5: 첫 화면 직후 '주간 변동·원인 추적' 1줄 띠배너 ---------- */
 .home-change { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 4px auto 6px; padding: 9px 16px; background: var(--forest-soft); border: 1px solid var(--ink); border-left: 4px solid var(--terracotta); }
 .home-change .kicker { font-size: 9.5px; letter-spacing: 0.07em; }

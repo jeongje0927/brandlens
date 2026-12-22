@@ -571,6 +571,25 @@ def _home_change_html(diff, lang, brand_slug):
     return "".join(h)
 
 
+def _home_findings_strip(f, lang):
+    """첫 화면용 6열 '이번 주 AI 검색 발견 6' 요약 띠 — 헤드라인 + 대표 수치만, 본문은 아래 발견 리포트/·/findings."""
+    items = (f or {}).get("items") or []
+    if not items:
+        return ""
+    ko = lang != "en"
+    h = ['<section class="container findings-strip" id="findings-strip" aria-label="이번 주 AI 검색 발견 6 요약">']
+    h.append(f'<div class="fs-head"><span class="kicker">FINDINGS — THIS WEEK IN AI SEARCH · {"출처: GenRank.com" if ko else "Source: GenRank.com"}</span>'
+             f'<a href="/findings{("" if ko else "?lang=en")}">{"발견 6 전체 리포트 →" if ko else "Full findings report →"}</a></div>')
+    h.append('<ol class="fs-grid">')
+    for it in items[:6]:
+        st = (it.get("stats") or [{}])[0]
+        h.append(f'<li class="fs-item"><span class="fs-no">{int(it.get("no") or 0):02d}</span>'
+                 f'<b class="fs-headline">{_e(it.get("headline"))}</b>'
+                 f'<span class="fs-stat"><em>{_e(st.get("value"))}</em> {_e(st.get("label"))}</span></li>')
+    h.append('</ol></section>')
+    return "".join(h)
+
+
 def _home_ssr_main(lang, home, full_diag, error=None, alloc=None):
     up = home.get("user_problem") or {}
     wk = home.get("week_info") or {}
@@ -612,6 +631,8 @@ def _home_ssr_main(lang, home, full_diag, error=None, alloc=None):
         # v5 순서: 히어로 → 이번 주 변동 1줄 → 예산 배분 시뮬레이터(첫 화면에서 바로 사용) → 발견 6 → 주간 변동 상세
         if home.get("diff") and home["diff"].get("available"):
             h.append(_home_change_html(home["diff"], lang, (alloc.get("brand") or {}).get("slug") or (home.get("diff").get("brand") or {}).get("slug")))
+        if home.get("findings") and home["findings"].get("items"):
+            h.append(_home_findings_strip(home["findings"], lang))
         h.append(f'<section class="container alloc-wrap home-alloc" id="allocator-wrap">{_alloc_html(alloc, lang, brand_ref=alloc.get("brand", {}).get("slug") or "", budget=budget_krw, goal=goal_id)}</section>')
         if home.get("findings") and home["findings"].get("html"):
             h.append(f'<section class="container findings-wrap">{home["findings"]["html"]}</section>')
