@@ -1,4 +1,4 @@
-"""BrandLens — GenRank.com API v2 클라이언트 (서버 전용).
+"""왜 우리만 빠졌지? — AI 답변 역추적기 · GenRank.com API v2 클라이언트 (서버 전용).
 모든 GenRank.com 호출은 이 파일의 genrank_get() 하나를 지난다:
     GET {GENRANK_BASE}/{path}   (GENRANK_BASE = https://www.genrank.com/api/v2)
     Authorization: Bearer <GENRANK_API_KEY 환경변수>
@@ -107,7 +107,7 @@ def genrank_get(path: str, params=None, ttl: int | None = None):
     headers = {
         "Authorization": f"Bearer {key}",
         "Accept": "application/json",
-        "User-Agent": "BrandLens/1.0 (GenRank.com contest dev track)",
+        "User-Agent": "WhyLeftOut/1.0 (GenRank.com contest dev track)",
     }
     if cached and cached.get("etag"):
         headers["If-None-Match"] = cached["etag"]

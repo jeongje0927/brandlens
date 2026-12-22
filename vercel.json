@@ -38,28 +38,8 @@
       "destination": "/api/index.py?__ep=:ep"
     },
     {
-      "source": "/brand/:id",
-      "destination": "/api/index.py?__page=brand&__id=:id"
-    },
-    {
-      "source": "/category/:key",
-      "destination": "/api/index.py?__page=category&__key=:key"
-    },
-    {
-      "source": "/question/:slug",
-      "destination": "/api/index.py?__page=question&__slug=:slug"
-    },
-    {
-      "source": "/regions",
-      "destination": "/api/index.py?__page=regions"
-    },
-    {
-      "source": "/findings",
-      "destination": "/api/index.py?__page=findings"
-    },
-    {
-      "source": "/diff",
-      "destination": "/api/index.py?__page=diff"
+      "source": "/how",
+      "destination": "/api/index.py?__page=how"
     },
     {
       "source": "/",
