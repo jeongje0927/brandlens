@@ -51,7 +51,7 @@
     },
     {
       "source": "/brand/:brand",
-      "destination": "/api/index.py?__page=trace&__brand=:brand"
+      "destination": "/api/index.py?__page=brand&__brand=:brand"
     },
     {
       "source": "/category/:key",

@@ -112,6 +112,8 @@ def _dispatch_page(page: str):
         return sitemap_xml()
     if page == "trace":
         return page_trace_path((request.args.get("__q") or "").strip(), (request.args.get("__brand") or "").strip())
+    if page == "brand":
+        return page_brand_path((request.args.get("__brand") or "").strip())
     if page == "category":
         return page_category((request.args.get("__key") or "").strip())
     return page_home(request.args)
