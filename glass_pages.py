@@ -18,7 +18,7 @@ from glass_engine import (
     calc, default_question, drink_by_id, question_by_slug, questions, state,
 )
 from glass_render import (
-    SITE, SOURCE_LINE, _fmt_hours, category_body, drink_body, esc, genrank_c_url,
+    SITE, SOURCE_LINE, _fmt_hours, category_body, drink_body, esc, found_body, genrank_c_url,
     genrank_q_url, home_body, layout, question_body, set_week_text, week_label,
 )
 
@@ -53,6 +53,13 @@ def _prep_week():
     except ApiError:
         set_week_text("확인 중")
         raise
+
+
+def _notice(st) -> str:
+    if st.get("from_snapshot"):
+        return ("지금 GenRank.com 응답이 늦거나 호출 한도에 이르러, 마지막 성공 응답(측정 주 "
+                + esc(week_label(st["week"])) + ")으로 보여 드립니다. 응답이 돌아오면 새 값으로 바뀝니다.")
+    return ""
 
 
 def _num(args, key, default, lo, hi):
@@ -98,6 +105,8 @@ def _params(args, state_obj):
 # ---------------------------------------------------------------------------
 def page_home(args) -> Response:
     st = _prep_week()
+    if not st.get("questions"):
+        return error_page(503, "이번 주 GenRank.com 응답이 아직 비어 있습니다", "질문 결과가 아직 없어 잔을 채울 수 없습니다. 잠시 뒤 다시 열어 주세요.")
     q, did, w, s, n, h = _params(args, st)
     c = calc(w, s, did, n, h)
     title = "어젯잔 — 어제 마신 그 잔, 지금 피에 얼마나 남았나 | AI 6곳이 추천한 술로 재는 아침"
@@ -129,6 +138,7 @@ def page_home(args) -> Response:
     body = home_body(st, c, q)
     html_text = layout(
         title=title, description=desc, path="/", og_image="/og/home.png", jsonld=ld, body=body, body_class="home",
+        notice=_notice(st),
     )
     return _resp(html_text)
 
@@ -175,7 +185,7 @@ def page_question(slug: str) -> Response:
     body = question_body(q, st)
     html_text = layout(
         title=title, description=desc[:300], path="/q/" + quote(q["slug"]),
-        og_image=f"/og/q-{q['slug']}.png", jsonld=ld, body=body, body_class="sub",
+        og_image=f"/og/q-{q['slug']}.png", jsonld=ld, body=body, body_class="sub", notice=_notice(st),
     )
     return _resp(html_text)
 
@@ -210,7 +220,7 @@ def page_drink(drink_id: str) -> Response:
     body = drink_body(d, st)
     html_text = layout(
         title=title, description=desc[:300], path="/drink/" + d["id"],
-        og_image=f"/og/d-{d['id']}.png", jsonld=ld, body=body, body_class="sub",
+        og_image=f"/og/d-{d['id']}.png", jsonld=ld, body=body, body_class="sub", notice=_notice(st),
     )
     return _resp(html_text)
 
@@ -232,7 +242,7 @@ def page_category(key: str) -> Response:
     body = category_body(key, lbl, qs, st)
     html_text = layout(
         title=title, description=desc, path="/category/" + key, og_image="/og/home.png",
-        jsonld=ld, body=body, body_class="sub",
+        jsonld=ld, body=body, body_class="sub", notice=_notice(st),
     )
     return _resp(html_text)
 
@@ -309,7 +319,33 @@ def page_how() -> Response:
         ],
     }]
     html_text = layout(title=title, description=desc, path="/how", og_image="/og/how.png",
-                       jsonld=ld, body=body, body_class="sub", needs_js=False)
+                       jsonld=ld, body=body, body_class="sub", needs_js=False, notice=_notice(st))
+    return _resp(html_text)
+
+
+def page_found() -> Response:
+    st = _prep_week()
+    m = st["stats"]["mentions"]
+    na = st["stats"]["n_alcohol_answers"]
+    nq = st["stats"]["n_alcohol_q"]
+    title = f"데이터에서 찾은 것 — 술 추천 답변 {na}편에서 ‘운전’ {m.get('운전', 0)}편 | 어젯잔"
+    desc = ("GenRank.com 측정 주 " + week_label(st["week"]) + f". 술 질문 {nq}개 × AI 6곳 = 답변 {na}편에서 ‘운전’·‘혈중’·‘면허’를 말한 답 "
+            f"{m.get('운전', 0)}편, 도수를 말한 답 {m.get('도수', 0)}편, 질문별 1위 평균 {st['stats']['avg_top1_spread']}가지. 세는 방법까지 그대로 공개.")
+    ld = [{
+        "@context": "https://schema.org", "@type": "Article", "headline": title, "inLanguage": "ko",
+        "description": desc, "url": SITE + "/found",
+        "author": {"@type": "Organization", "name": "어젯잔"},
+        "datePublished": str(st["week"].get("week_start") or ""),
+    }, {
+        "@context": "https://schema.org", "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "어젯잔", "item": SITE + "/"},
+            {"@type": "ListItem", "position": 2, "name": "데이터에서 찾은 것", "item": SITE + "/found"},
+        ],
+    }]
+    body = found_body(st)
+    html_text = layout(title=title, description=desc[:300], path="/found", og_image="/og/home.png",
+                       jsonld=ld, body=body, body_class="sub", needs_js=False, notice=_notice(st))
     return _resp(html_text)
 
 
@@ -337,7 +373,7 @@ def robots_txt() -> Response:
 
 def sitemap_xml() -> Response:
     st = _prep_week()
-    urls = [("/", "1.0", "daily"), ("/how", "0.6", "monthly")]
+    urls = [("/", "1.0", "daily"), ("/how", "0.6", "monthly"), ("/found", "0.8", "weekly")]
     for key in ("products-food-spirits", "products-food-beer", "products-food-wine"):
         urls.append(("/category/" + key, "0.8", "weekly"))
     for q in st["questions"]:

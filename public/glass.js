@@ -128,6 +128,19 @@
     }
     var picks = sixList ? sixList.querySelectorAll(".pick-name[data-drink]") : [];
     for (var p = 0; p < picks.length; p++) picks[p].classList.toggle("is-on", picks[p].getAttribute("data-drink") === drinkSel.value);
+    var apiNote = document.getElementById("apiNote");
+    if (apiNote) {
+      var t = q.top || {};
+      var td = t.drink_id ? DATA.drinks[t.drink_id] : null;
+      if (td && t.count) {
+        apiNote.innerHTML = "기본 잔 = 이 질문에서 AI <b>" + t.count + "곳</b>이 1위로 꼽은 <b>" + esc(td.name) + "</b>(" + td.abv + "%) — GenRank.com " + esc(q.slug && (window.__week || "")) + " 주 응답에서 고른 술. 도수는 제품 표기.";
+        apiNote.textContent = apiNote.textContent.replace("— GenRank.com  주 응답에서 고른 술.", "— GenRank.com 이번 주 응답에서 고른 술.");
+      }
+    }
+    var sixSum = document.getElementById("sixSum");
+    if (sixSum && q.six && q.six.known) {
+      sixSum.innerHTML = "AI 6곳의 1위를 한 잔씩 다 마시면 <b>" + (Math.round(q.six.total_bac * 1000) / 1000).toFixed(3) + "%</b> — 70kg 남성이 같은 시각에 다 마셨을 때(추정) · 순수 알코올 <b>" + q.six.total_grams + "g</b> · 도수 표기가 있는 " + q.six.known + "/" + q.six.total_models + "곳의 1위 × 제품 도수. <a href=\"/how\">계산식 →</a>";
+    }
   }
 
   /* ---- 입력 이벤트 ---- */

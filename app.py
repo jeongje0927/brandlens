@@ -21,7 +21,7 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 
 from genrank_api import ApiError
 from glass_pages import (
-    api_calc, api_health, api_ics, error_page, page_category, page_drink, page_home,
+    api_calc, api_health, api_ics, error_page, page_category, page_drink, page_found, page_home,
     page_how, page_question, robots_txt, sitemap_xml,
 )
 
@@ -102,6 +102,8 @@ def _dispatch_page(page: str):
     """Vercel rewrite 가 넘겨준 __page 파라미터 처리 (경로형 페이지 포함)."""
     if page == "how":
         return page_how()
+    if page == "found":
+        return page_found()
     if page == "robots":
         return robots_txt()
     if page == "sitemap":
@@ -149,6 +151,11 @@ def how_route():
     return page_how()
 
 
+@app.route("/found", methods=["GET"])
+def found_route():
+    return page_found()
+
+
 @app.route("/q/<slug>", methods=["GET"])
 def q_page_route(slug):
     return page_question(slug)
@@ -189,6 +196,8 @@ def catch_all(path):
         return page_home(request.args)
     if path == "how":
         return page_how()
+    if path == "found":
+        return page_found()
     segs = path.strip("/").split("/")
     if len(segs) == 2 and segs[0] == "q":
         return page_question(segs[1])

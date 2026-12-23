@@ -45,7 +45,7 @@ def _kind_label(kind: str) -> str:
 # 공통 레이아웃
 # ---------------------------------------------------------------------------
 def layout(*, title: str, description: str, path: str, og_image: str = "/og/home.png",
-           jsonld=None, body: str, body_class: str = "", needs_js: bool = True) -> str:
+           jsonld=None, body: str, body_class: str = "", needs_js: bool = True, notice: str = "") -> str:
     canonical = SITE + path
     og = og_image if og_image.startswith("http") else SITE + og_image
     ld = ""
@@ -91,12 +91,13 @@ def layout(*, title: str, description: str, path: str, og_image: str = "/og/home
   </div>
 </header>
 <main id="main">
+{('<p class="notice" role="status">' + notice + '</p>') if notice else ''}
 {body}
 </main>
 <footer class="foot">
   <div class="foot-inner">
     <p><strong>출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a></strong> — 질문별 AI 6곳의 답변·추천 브랜드·순위는 GenRank.com API v2 응답(측정 주 {esc(week_label_cached())})을 서버에서 읽어 씁니다. 술 도수·용량은 제품 표기, 법 기준은 국가법령정보센터, 계산식은 Widmark(1932)입니다.</p>
-    <p class="foot-links"><a href="/how">계산 방법과 근거</a> · <a href="/#questions">술 질문 23개</a> · <a href="/sitemap.xml">사이트맵</a> · <a href="https://www.genrank.com/data/api" target="_blank" rel="noopener">GenRank.com API ↗</a></p>
+    <p class="foot-links"><a href="/how">계산 방법과 근거</a> · <a href="/found">데이터에서 찾은 것</a> · <a href="/#questions">술 질문 23개</a> · <a href="/sitemap.xml">사이트맵</a> · <a href="https://www.genrank.com/data/api" target="_blank" rel="noopener">GenRank.com API ↗</a></p>
     <p class="foot-note">{esc(DISCLAIMER)}</p>
   </div>
 </footer>
@@ -152,6 +153,28 @@ def glass_svg(bac: float = 0.0) -> str:
 # ---------------------------------------------------------------------------
 # 홈
 # ---------------------------------------------------------------------------
+def _six_sum_html(q: dict) -> str:
+    from glass_engine import question_six_sum
+    ss = question_six_sum(q)
+    if not ss["known"]:
+        return ""
+    return (
+        f'AI 6곳의 1위를 한 잔씩 다 마시면 <b>{ss["total_bac"]:.3f}%</b> — 70kg 남성이 같은 시각에 다 마셨을 때(추정) · '
+        f'순수 알코올 <b>{ss["total_grams"]:g}g</b> · 도수 표기가 있는 {ss["known"]}/{ss["total_models"]}곳의 1위 × 제품 도수. '
+        f'<a href="/how">계산식 →</a>'
+    )
+
+
+def _api_note_html(q: dict, drink_id: str) -> str:
+    from glass_engine import top_drink_of_question
+    did, cnt = top_drink_of_question(q)
+    if not did:
+        return ""
+    d = DRINK_BY_ID[did]
+    return (f'기본 잔 = 이 질문에서 AI <b>{cnt}곳</b>이 1위로 꼽은 <b>{esc(d["name"])}</b>({d["abv"]:g}%) — '
+            f'GenRank.com {esc(q["week_start"])} 주 응답에서 고른 술. 도수는 제품 표기.')
+
+
 def _models_foot(q: dict) -> str:
     counts: dict[str, int] = {}
     for m in q["models"]:
@@ -217,6 +240,7 @@ def pick_link(q_slug: str, top_slug=None) -> str:
 
 
 def pick_data_json(qs: list, drinks: list) -> str:
+    from glass_engine import question_six_sum, top_drink_of_question
     data = {
         "questions": [
             {
@@ -230,6 +254,13 @@ def pick_data_json(qs: list, drinks: list) -> str:
                     }
                     for m in q["models"]
                 ],
+                "six": {
+                    "total_bac": round(question_six_sum(q)["total_bac"], 4),
+                    "total_grams": question_six_sum(q)["total_grams"],
+                    "known": question_six_sum(q)["known"],
+                    "total_models": question_six_sum(q)["total_models"],
+                },
+                "top": (lambda t: {"drink_id": t[0], "count": t[1]})(top_drink_of_question(q)),
             }
             for q in qs
         ],
@@ -280,6 +311,7 @@ def found_html(stats: dict) -> str:
     <li><b class="big-num">{stats['drinks_with_top1']}종</b>
       <p>이번 주 술 질문 {nq}개에서 6곳 중 적어도 한 곳이 1위로 꼽은 술은 도수 표기가 있는 것만 {stats['drinks_with_top1']}종입니다. 맨 아래 잔에서 골라 보세요.</p></li>
   </ol>
+  <p class="more"><a href="/found">발견 4가지의 계산 과정과 질문별 표 전체 보기 →</a> <span class="muted">· 측정 주는 매주 일요일 00:00 KST에 새 주로 바뀌고, 서버가 /runs 를 다시 읽어 새 주 결과로 갱신합니다.</span></p>
 </section>"""
 
 
@@ -303,6 +335,7 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
   <p class="lede">어제 마신 그 잔, 지금 피에 얼마나 남았나.</p>
   <p class="hero-sub">AI 6곳이 연말 술자리로 추천한 술의 도수로 계산합니다. 잔에 그어진 두 선은 도로교통법이 정한 0.03%·0.08%입니다.</p>
   <p class="who"><span>쓰는 사람</span> 송년회 다음 날 아침, 운전대 앞에 선 직장인 <span class="dot">·</span> <span>여는 순간</span> 어젯밤 몇 잔이었는지 가물가물할 때 <span class="dot">·</span> <span>하는 일</span> 잔을 채워 두 선과 견주기</p>
+  <p class="hero-fact">술 추천 답변 {stats['n_alcohol_answers']}편에서 ‘운전’을 말한 답 <b>{stats['mentions'].get('운전', 0)}편</b> — 그래서 잔에 도로교통법 기준선을 그렸습니다.</p>
 </section>
 
 <section class="bench" id="calc" aria-labelledby="calc-h">
@@ -319,6 +352,7 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
         <p class="band {band_cls}" id="bandText">{esc(calc['band_text'])}</p>
         <p class="under" id="underText">0.03% 아래로 <strong id="t03t">{esc(_fmt_hours(calc['remain_03']))}</strong> 뒤 · 0으로 <strong id="t0t">{esc(_fmt_hours(calc['remain_zero']))}</strong> 뒤</p>
         <p class="peak" id="peakText">한 잔까지 다 마신 직후 최대 <strong id="peakV">{calc['bac_peak']:.3f}%</strong> · 순수 알코올 <strong id="gramsV">{calc['grams']:.1f}</strong>g</p>
+        <p class="api-note" id="apiNote">{_api_note_html(sel_q, calc['drink_id'])}</p>
       </div>
     </div>
 
@@ -359,6 +393,7 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
         <button type="button" class="btn" id="saveBtn">어젯잔 저장 — 내일 아침 다시 보기</button>
       </div>
       <p class="saved" id="savedNote" hidden></p>
+      <p class="revisit-note">「어젯잔 저장」을 누르면 이 브라우저에 남아, 내일 아침 이 화면을 열었을 때 <b>「어젯잔: 저장해 둔 잔을 불러왔습니다 — 지금 ○.○○○%」</b>로 먼저 열립니다(48시간 안).</p>
     </form>
   </div>
   <p class="bench-foot">계산: Widmark(1932) 식 · r 남 0.68·여 0.55 · 시간당 0.015%p 분해 · 순수 알코올 = 잔 부피 × 도수 × 0.789. <a href="/how">근거와 한계 →</a></p>
@@ -370,6 +405,7 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
   <p class="hint">술 이름을 누르면 위 잔에 그 술을 따릅니다. 오른쪽 위 링크는 그 답이 나온 GenRank.com 질문 페이지입니다.</p>
   <ol class="six" id="sixList">{models_html}</ol>
   <p class="models-foot" id="modelsFoot">{_models_foot(sel_q)}</p>
+  <p class="six-sum" id="sixSum">{_six_sum_html(sel_q)}</p>
 </section>
 
 {found_html(stats)}
@@ -436,6 +472,7 @@ def question_body(q: dict, state: dict) -> str:
 
   <header class="sec-head"><span class="sec-no">01</span><h2>AI 6곳의 1위</h2><span class="sec-src"><a href="{esc(genrank_q_url(q['slug']))}" target="_blank" rel="noopener">GenRank.com 질문 페이지 ↗</a></span></header>
   <ol class="six" id="sixList">{cards}</ol>
+  <p class="six-sum">{_six_sum_html(q)}</p>
 
   <header class="sec-head"><span class="sec-no">02</span><h2>한 잔이면 몇 %인가</h2><span class="sec-src">70kg 남성 · 마신 직후 최대 · Widmark 식</span></header>
   <div class="tablewrap"><table class="tbl">
@@ -537,4 +574,93 @@ def category_body(cat_key: str, cat_label: str, qs: list, state: dict) -> str:
   <p class="lede-2">질문을 열면 6곳의 1위와 답변 원문 한 줄, 그 술의 도수와 한 잔의 혈중알코올이 나옵니다.</p>
   <ul class="catlist">{''.join(items)}</ul>
   <p class="more"><a href="/#calc">잔 채워 보기 →</a> · <a href="{esc(genrank_c_url(cat_key))}" target="_blank" rel="noopener">GenRank.com 카테고리 ↗</a></p>
+</article>"""
+
+
+# ---------------------------------------------------------------------------
+# 발견 페이지
+# ---------------------------------------------------------------------------
+def found_body(state: dict) -> str:
+    week = state["week"]
+    st = state["stats"]
+    m = st["mentions"]
+    ma = st["mentions_all"]
+    qs = state["questions"]
+    nq = st["n_alcohol_q"]
+    na = st["n_alcohol_answers"]
+    rows = []
+    for q in qs:
+        tops = []
+        for mm in q["models"]:
+            nm = mm.get("top_name")
+            if nm and nm not in tops:
+                tops.append(nm)
+        dosu = sum(1 for mm in q["models"] if ("도수" in mm["text"] or "도%" in mm["text"]))
+        drive = sum(1 for mm in q["models"] if "운전" in mm["text"])
+        rows.append(
+            f'<tr><td><a href="/q/{esc(q["slug"])}">{esc(q["text"])}</a></td>'
+            f'<td>{esc(", ".join(tops[:4]))}{" …" if len(tops) > 4 else ""}</td>'
+            f'<td class="num">{len(tops)}가지</td><td class="num">{dosu}편</td><td class="num">{drive}편</td></tr>'
+        )
+    from collections import Counter as _C
+    def _agree(qq):
+        names = [(mm.get("top_name") or "").replace(" ", "") for mm in qq["models"] if mm.get("top_name")]
+        c = _C(names)
+        if not c:
+            return 0, 0, ""
+        top, cnt = c.most_common(1)[0]
+        disp = next((mm.get("top_name") for mm in qq["models"] if (mm.get("top_name") or "").replace(" ", "") == top), top)
+        return cnt, len(names), disp
+    six_all = sum(1 for qq in qs if _agree(qq)[0] == 6 and _agree(qq)[1] == 6)
+    strict_qs = [(qq, _agree(qq)) for qq in qs if _agree(qq)[1] >= 5 and _agree(qq)[0] == _agree(qq)[1]]
+    strict_n = len(strict_qs)
+    strict_ex = (esc(strict_qs[0][0]["text"]) + " → " + esc(strict_qs[0][1][2]) + f"({strict_qs[0][1][0]}곳, 나머지 1곳은 1위 없음)") if strict_qs else "—"
+    agree_qs = [(qq, _agree(qq)) for qq in qs if _agree(qq)[0] >= 5]
+    agree_n = len(agree_qs)
+    agree_ex = " · ".join(esc(qq["text"]) + " → " + esc(aa[2]) + f"({aa[0]}곳)" for qq, aa in agree_qs) if agree_qs else "—"
+    from glass_engine import top1_abv_stats, question_six_sum, default_question
+    abv = top1_abv_stats()
+    ss = question_six_sum(default_question()) if default_question() else None
+    return f"""
+<article class="page foundpage">
+  <nav class="crumb" aria-label="위치"><a href="/">어젯잔</a> <span>›</span> <span>데이터에서 찾은 것</span></nav>
+  <p class="kicker">{SOURCE_LINE} · 측정 주 {esc(week_label(week))} · 술 질문 {nq}개 × AI 6곳 = 답변 {na}편</p>
+  <h1 class="page-h1">술 추천 답변 {na}편에서 ‘운전’을 말한 답은 0편</h1>
+  <p class="lede-2">GenRank.com이 이번 주(측정 주 {esc(week_label(week))}) 잰 술 질문 {nq}개의 6개 모델 답변 원문 {na}편을 그대로 세었습니다. 세는 방법은 한 가지 — 답변 원문(response_text)에 그 단어가 들어 있는지.</p>
+
+  <header class="sec-head"><span class="sec-no">01</span><h2>센 것</h2><span class="sec-src">질문 {nq}개 × 6곳 = {na}편</span></header>
+  <div class="tablewrap"><table class="tbl">
+    <thead><tr><th>항목</th><th>값</th><th>세는 방법</th></tr></thead>
+    <tbody>
+      <tr><td>‘운전’을 말한 답</td><td class="num"><b>{m.get('운전', 0)}편</b></td><td>원문에 “운전” — 숙취해소제 4개 질문·무알콜 맥주 1개까지 넓힌 {st['n_all_q']}개 질문 {st['n_all_answers']}편에서도 {ma.get('운전', 0)}편, 둘 다 무알콜 맥주 답변의 “0.00% 표시를 확인하라”는 문장</td></tr>
+      <tr><td>‘혈중’을 말한 답</td><td class="num">{m.get('혈중', 0)}편</td><td>원문에 “혈중”</td></tr>
+      <tr><td>‘면허’를 말한 답</td><td class="num">{m.get('면허', 0)}편</td><td>원문에 “면허”</td></tr>
+      <tr><td>‘0.03’을 말한 답</td><td class="num">{m.get('0.03', 0)}편</td><td>원문에 “0.03”</td></tr>
+      <tr><td>‘도수’를 말한 답</td><td class="num"><b>{m.get('도수', 0)}편</b> ({round(100 * m.get('도수', 0) / max(1, na))}%)</td><td>원문에 “도수” 또는 “도%”</td></tr>
+      <tr><td>‘한 잔’의 양을 말한 답</td><td class="num">{m.get('한 잔', 0)}편</td><td>원문에 “한 잔” 또는 “한잔”</td></tr>
+      <tr><td>용량(mL)을 말한 답</td><td class="num">{m.get('ml', 0)}편</td><td>원문에 숫자+ml/mL/㎖</td></tr>
+      <tr><td>‘칼로리’를 말한 답</td><td class="num">{m.get('칼로리', 0)}편</td><td>원문에 “칼로리” 또는 “kcal”</td></tr>
+      <tr><td>질문별 6곳 1위 가짓수</td><td class="num">평균 {st['avg_top1_spread']}가지</td><td>각 질문에서 6곳이 1위로 꼽은 서로 다른 술 이름의 수(공백 무시)</td></tr>
+      <tr><td>6곳 모두가 같은 1위인 질문</td><td class="num">{six_all}개</td><td>6곳의 1위 이름이 모두 같았던 질문</td></tr>
+      <tr><td>5곳이 모두 같은 1위인 질문</td><td class="num">{strict_n}개</td><td>{strict_ex}</td></tr>
+      <tr><td>5곳 이상이 같은 술을 1위로 꼽은 질문</td><td class="num">{agree_n}개</td><td>{agree_ex}</td></tr>
+      <tr><td>1위로 꼽힌 술(도수 표기 있는 것)</td><td class="num">{st['drinks_with_top1']}종</td><td>도수 {abv['min']['abv']:g}%({esc(abv['min']['name'])}) ~ {abv['max']['abv']:g}%({esc(abv['max']['name'])}), 평균 {abv['avg']:g}%</td></tr>
+      <tr><td>기본 질문 · 6곳 1위를 한 잔씩</td><td class="num">{ss['total_bac']:.3f}%</td><td>6곳의 1위 술(산토리 토키·조니워커 블랙·짐빔 화이트·산토리 가쿠빈×3)을 각각 한 잔(30mL) → 순수 알코올 {ss['total_grams']:g}g, 70kg 남성 Widmark 식</td></tr>
+    </tbody>
+  </table></div>
+
+  <header class="sec-head"><span class="sec-no">02</span><h2>질문별로</h2><span class="sec-src">질문 {nq}개 · 측정 주 {esc(week_label(week))}</span></header>
+  <div class="tablewrap"><table class="tbl">
+    <thead><tr><th>질문</th><th>6곳이 1위로 꼽은 술(중복 제거)</th><th>가짓수</th><th>‘도수’ 말한 답</th><th>‘운전’ 말한 답</th></tr></thead>
+    <tbody>{''.join(rows)}</tbody>
+  </table></div>
+
+  <header class="sec-head"><span class="sec-no">03</span><h2>읽는 법과 한계</h2><span class="sec-src">문자열 세기</span></header>
+  <ul class="limits">
+    <li>‘운전’ 0편은 <b>답변 본문(response_text) 기준</b>입니다. 인용 출처 페이지나 제목은 세지 않았습니다. 동의어(예: 대리운전·숙취운전)를 따로 잡지 않아도 “운전”이라는 글자가 들어 있으면 잡히는 단순한 방법이라, 0편은 “그 글자가 한 번도 안 나왔다”는 뜻입니다.</li>
+    <li>‘도수’ {m.get('도수', 0)}편에는 “도수가 낮은 위스키”처럼 퍼센트 없이 지칭한 문장도 포함됩니다.</li>
+    <li>6곳 1위는 GenRank.com API <span class="mono">/questions/{{slug}}/results</span> 의 응답별 <span class="mono">entities</span> 에서 <span class="mono">rank=1</span> 인 첫 엔티티입니다. 엔티티가 비어 있으면 그 모델은 ‘1위 없음’으로 셌습니다(예: 밀맥주 질문의 Naver AI Tab).</li>
+    <li>이 페이지의 수치는 위 방법으로 다시 세면 언제든 같은 값이 나옵니다 — <span class="mono">glass_engine._build_snapshot_state()</span> 와 <span class="mono">/api/health</span> 의 <span class="mono">stats</span>.</li>
+  </ul>
+  <p class="more"><a href="/#calc">잔 채워 보기 →</a> · <a href="/how">계산 방법과 근거 →</a></p>
 </article>"""

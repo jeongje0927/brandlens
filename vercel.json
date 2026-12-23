@@ -20,6 +20,7 @@
     { "source": "/sitemap.xml", "destination": "/api/index.py?__page=sitemap" },
     { "source": "/api/:ep", "destination": "/api/index.py?__ep=:ep" },
     { "source": "/how", "destination": "/api/index.py?__page=how" },
+    { "source": "/found", "destination": "/api/index.py?__page=found" },
     { "source": "/q/:slug", "destination": "/api/index.py?__page=q&__slug=:slug" },
     { "source": "/drink/:id", "destination": "/api/index.py?__page=drink&__id=:id" },
     { "source": "/category/:key", "destination": "/api/index.py?__page=category&__key=:key" },

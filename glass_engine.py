@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import re
 import threading
+import os
 import time
 import unicodedata
 
+import genrank_api
 from genrank_api import ApiError, genrank_get, latest_week
 from glass_data import (
     DEFAULT_GLASSES, DEFAULT_HOURS, DEFAULT_SEX, DEFAULT_WEIGHT,
@@ -328,8 +330,83 @@ def _build_snapshot_state():
     }
 
 
+_state_cache = {"t": 0.0, "v": None}
+
+
 def state():
-    return _cached("state", _build_snapshot_state, ttl=300)
+    import time as _t
+    now = _t.time()
+    if _state_cache["v"] is not None and now - _state_cache["t"] < 300:
+        return _state_cache["v"]
+    h0 = genrank_api.SNAPSHOT_HITS["n"]
+    st = _build_snapshot_state()
+    st["snapshot_hits"] = genrank_api.SNAPSHOT_HITS["n"] - h0
+    # 대부분(34건 중 12건 이상)을 스냅샷으로 답했을 때만 "응답 지연" 안내를 띄운다.
+    # 몇 건이 레이트리밋으로 스냅샷을 쓰는 것은 정상 동작이라 안내하지 않는다.
+    try:
+        _min_hits = int(os.environ.get("GENRANK_NOTICE_MIN_HITS", "12"))
+    except Exception:
+        _min_hits = 12
+    st["from_snapshot"] = st["snapshot_hits"] >= _min_hits
+    _state_cache["t"] = now
+    _state_cache["v"] = st
+    return st
+
+
+def bac_from_grams(grams: float, weight: float = 70.0, sex: str = "m") -> float:
+    return (grams / (weight * 1000.0 * WIDMARK_R[sex])) * 100.0
+
+
+def top_drink_of_question(q: dict):
+    """질문 하나에서 가장 여러 모델이 1위로 꼽은, 도수 표기가 있는 술."""
+    counts: dict[str, int] = {}
+    for m in q["models"]:
+        did = m.get("drink_id")
+        if did and did in DRINK_BY_ID:
+            counts[did] = counts.get(did, 0) + 1
+    if not counts:
+        return None, 0
+    did = max(counts.items(), key=lambda kv: kv[1])[0]
+    return did, counts[did]
+
+
+def question_six_sum(q: dict):
+    """AI 6곳의 1위 술을 각각 한 잔씩 마시면 — GenRank 응답의 6개 1위 × 제품 도수로 계산."""
+    picks = []
+    for m in q["models"]:
+        did = m.get("drink_id")
+        dr = DRINK_BY_ID.get(did) if did else None
+        if dr:
+            grams = dr["serving_ml"] * (dr["abv"] / 100.0) * ETHANOL_DENSITY
+            picks.append({
+                "model": m["model_name"], "drink": dr["name"], "abv": dr["abv"],
+                "serving_ml": dr["serving_ml"], "grams": round(grams, 2),
+                "bac1": bac_from_grams(grams),
+            })
+        else:
+            picks.append({
+                "model": m["model_name"], "drink": m.get("top_name"), "abv": None,
+                "serving_ml": None, "grams": None, "bac1": None,
+            })
+    known = [p for p in picks if p["grams"] is not None]
+    total = sum(p["grams"] for p in known)
+    return {
+        "picks": picks, "known": len(known), "total_models": len(picks),
+        "total_grams": round(total, 2), "total_bac": bac_from_grams(total),
+    }
+
+
+def top1_abv_stats():
+    """이번 주 1위로 꼽힌 술(도수 표기 있는 것)의 도수 분포."""
+    st = state()
+    items = [d for d in st["drinks"] if d["top1"] > 0]
+    if not items:
+        return None
+    abvs = sorted(items, key=lambda d: d["abv"])
+    return {
+        "n": len(items), "min": abvs[0], "max": abvs[-1],
+        "avg": round(sum(d["abv"] for d in abvs) / len(abvs), 1),
+    }
 
 
 def questions():

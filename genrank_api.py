@@ -47,6 +47,9 @@ CACHE_TTL_LONG = int(os.environ.get("GENRANK_CACHE_TTL_LONG", "21600"))  # 카�
 UPSTREAM_TIMEOUT = float(os.environ.get("GENRANK_TIMEOUT", "15"))
 
 
+SNAPSHOT_HITS = {"n": 0}  # 스냅샷 폴백으로 답한 횟수 (화면에 "지연 안내" 배너를 띄우기 위한 표시)
+
+
 class ApiError(Exception):
     def __init__(self, status: int, code: str, message: str, retry_after=None):
         super().__init__(message)
@@ -119,6 +122,7 @@ def genrank_get(path: str, params=None, ttl: int | None = None):
             return cached["data"]
         snap = _snapshot_get(ckey)
         if snap is not None:
+            SNAPSHOT_HITS["n"] += 1
             return snap  # 마지막 성공 스냅샷으로 저하
         raise ApiError(502, "UPSTREAM_UNREACHABLE", f"GenRank.com API에 연결하지 못했습니다 ({type(exc).__name__}).")
 
@@ -152,12 +156,14 @@ def genrank_get(path: str, params=None, ttl: int | None = None):
             return cached["data"]  # 마지막 성공 응답으로 완만하게 저하
         snap = _snapshot_get(ckey)
         if snap is not None:
+            SNAPSHOT_HITS["n"] += 1
             return snap
     if resp.status_code == 429:
         if cached:
             return cached["data"]  # 한도 초과 시 마지막 성공 응답(만료된 캐시라도)으로 저하
         snap = _snapshot_get(ckey)
         if snap is not None:
+            SNAPSHOT_HITS["n"] += 1
             return snap
     if retry is None:
         hdr = resp.headers.get("Retry-After")
