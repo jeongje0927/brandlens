@@ -84,7 +84,7 @@ def layout(*, title: str, description: str, path: str, og_image: str = "/og/home
   <div class="topbar-inner">
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" width="30" height="30"><path d="M11 5h18l-2.5 28h-13z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12.5 24h15l-1 9h-13z" fill="currentColor"/></svg></span><span class="brand-text"><strong>어젯잔</strong><span>AI 추천 술로 재는 아침</span></span></a>
     <nav class="topnav" aria-label="주요">
-      <a href="/#calc">한 잔 재기</a>
+      <a href="/#compare">여섯 잔</a>
       <a href="/#questions">질문 23</a>
       <a href="/how">계산·근거</a>
     </nav>
@@ -151,6 +151,169 @@ def glass_svg(bac: float = 0.0) -> str:
 
 
 # ---------------------------------------------------------------------------
+# 작은 눈금 잔 (AI 6곳 나란히) — 100×150, 0~0.10%, 0.03 / 0.08 선
+# ---------------------------------------------------------------------------
+M_TOP, M_BOTTOM = 20.0, 130.0
+M_USABLE = M_BOTTOM - M_TOP
+
+
+def mglass_svg(bac, uid: str = "0") -> str:
+    """AI 한 곳의 1위 술을 ‘한 잔’ 따른 작은 잔. bac=None 이면 도수 미등록(빈 잔)."""
+    y03 = M_BOTTOM - (THRESHOLD_STOP / SCALE_MAX) * M_USABLE
+    y08 = M_BOTTOM - (THRESHOLD_REVOKE / SCALE_MAX) * M_USABLE
+    body = 'M26 14 L74 14 L68 126 Q67.5 133 60 133 L40 133 Q32.5 133 32 126 Z'
+    lines = (
+        f'<line x1="2" y1="{y08:.1f}" x2="98" y2="{y08:.1f}" stroke="#8E1F12" stroke-width="1.6" stroke-dasharray="5 4"/>'
+        f'<line x1="2" y1="{y03:.1f}" x2="98" y2="{y03:.1f}" stroke="#8E1F12" stroke-width="1.6" stroke-dasharray="5 4"/>'
+    )
+    if bac is None:
+        return (f'<svg class="mglass is-empty" viewBox="0 0 100 150" role="img" aria-label="도수 미등록 — 잔을 채우지 못함">'
+                f'{lines}<path d="{body}" fill="#FBF8F0" stroke="#1C1A17" stroke-width="2.4"/></svg>')
+    h = max(0.0, min(1.0, bac / SCALE_MAX)) * M_USABLE
+    y = M_BOTTOM - h
+    return (f'<svg class="mglass" viewBox="0 0 100 150" role="img" aria-label="한 잔 최대 {bac:.3f}퍼센트">'
+            f'<defs><clipPath id="mgc{uid}"><path d="{body}"/></clipPath></defs>'
+            f'<path d="{body}" fill="#FBF8F0" stroke="#1C1A17" stroke-width="2.4"/>'
+            f'<g clip-path="url(#mgc{uid})"><rect x="20" y="{y:.1f}" width="60" height="{h:.1f}" fill="#C8862A"/>'
+            f'<rect x="20" y="{y:.1f}" width="60" height="2.6" fill="#E3A64B"/></g>'
+            f'{lines}'
+            f'<path d="{body}" fill="none" stroke="#1C1A17" stroke-width="2.4"/></svg>')
+
+
+def _eulreul(word: str) -> str:
+    if not word:
+        return "를"
+    ch = word[-1]
+    if "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28:
+        return "을"
+    return "를"
+
+
+def _top_key(q_model):
+    """같은 술로 세기 위한 열쇠 — 카탈로그에 도수가 있는 술은 drink_id, 아니면 이름(공백 무시)."""
+    did = q_model.get("drink_id")
+    if did and did in DRINK_BY_ID:
+        return "d:" + did, DRINK_BY_ID[did]["name"], did
+    nm = q_model.get("top_name")
+    if not nm:
+        return None, None, None
+    return "n:" + nm.replace(" ", ""), nm, None
+
+
+def _agree_sentence(q: dict) -> str:
+    counts: dict[str, int] = {}
+    disp: dict[str, str] = {}
+    for m in q["models"]:
+        key, name, _did = _top_key(m)
+        if not key:
+            continue
+        counts[key] = counts.get(key, 0) + 1
+        disp.setdefault(key, name)
+    if not counts:
+        return "6곳의 1위가 모두 비어 있습니다."
+    best = max(counts.items(), key=lambda kv: kv[1])
+    if best[1] >= 2:
+        nm = disp[best[0]]
+        return f"6곳 중 {best[1]}곳이 {nm}{_eulreul(nm)} 1위로 꼽았습니다."
+    return "6곳의 1위가 모두 갈렸습니다."
+
+
+def sixglass_section(q: dict, state: dict) -> str:
+    """첫 화면 핵심 — 같은 질문에 AI 6곳이 1위로 꼽은 술을 한 잔씩, 여섯 개의 눈금 잔으로."""
+    from glass_engine import six_glass
+    g = six_glass(q)
+    week = state["week"]
+    items = []
+    for gi, r in enumerate(g["rows"]):
+        gl = r.get("glass")
+        did = gl["drink_id"] if gl else None
+        model = esc(r["model_name"])
+        top_name = esc(r.get("top_name") or "—")
+        svg = mglass_svg(gl["bac1"] if gl else None, str(gi))
+        if gl:
+            abv = f'{gl["abv"]:g}% · {gl["serving_ml"]}mL'
+            bac_txt = f'{gl["bac1"]:.3f}%'
+            chip = '<span class="mg-chip is-over">0.03% 이상</span>' if gl["over03"] else '<span class="mg-chip">0.03% 미만</span>'
+            label = f'{esc(r["model_name"])} 1위 {esc(r["top_name"])} {gl["abv"]:g}% 한 잔 {bac_txt} — 이 술로 내 잔 채우기'
+            items.append(
+                f'<li class="mg" data-model="{esc(r["model_id"])}">'
+                f'<button type="button" class="mg-btn" data-drink="{esc(did)}" aria-label="{esc(label)}">'
+                f'<span class="mg-model">{model}</span>'
+                f'{svg}'
+                f'<span class="mg-drink">{top_name}</span>'
+                f'<span class="mg-abv">{abv}</span>'
+                f'<span class="mg-bac">{bac_txt}</span>{chip}</button></li>'
+            )
+        else:
+            label = f'{esc(r["model_name"])} 1위 {esc(r.get("top_name") or "—")} — 도수 미등록'
+            items.append(
+                f'<li class="mg" data-model="{esc(r["model_id"])}">'
+                f'<div class="mg-btn mg-btn-static" aria-label="{esc(label)}">'
+                f'<span class="mg-model">{model}</span>'
+                f'{svg}'
+                f'<span class="mg-drink">{top_name}</span>'
+                f'<span class="mg-abv mg-abv-none">도수 미등록</span>'
+                f'<span class="mg-bac mg-bac-none">—</span></div></li>'
+            )
+    qsel_options = "".join(
+        f'<option value="{esc(x["slug"])}"{" selected" if x["slug"] == q["slug"] else ""}>'
+        f'{esc(_kind_label(x["kind"]))} · {esc(x["text"])}</option>'
+        for x in state["questions"]
+    )
+    return f"""
+<section class="sixglass" id="compare" aria-labelledby="compare-h">
+  <header class="sec-head"><span class="sec-no">01</span><h2 id="compare-h">AI 6곳이 짠 그대로 마시면 — 같은 질문, 여섯 개의 잔</h2><span class="sec-src">{SOURCE_LINE} · 측정 주 {esc(week_label(week))}</span></header>
+  <div class="qbar">
+    <label for="qSel" class="flabel">AI 6곳에게 물은 질문 <span class="fnote">23개</span></label>
+    <select id="qSel" class="input">{qsel_options}</select>
+    <p class="qbar-note" id="qbarNote">{esc(_agree_sentence(q))} 질문을 바꾸면 여섯 잔과 아래 ‘내 잔’이 함께 바뀝니다.</p>
+  </div>
+  <ol class="mgrid" id="sixGlasses" aria-label="AI 6곳이 1위로 꼽은 술을 한 잔씩 따른 여섯 잔 — 70kg 남성 기준">{''.join(items)}</ol>
+  <p class="mg-sum" id="sixGlassesSum">{_six_sum_line(g)}</p>
+  <p class="mg-flip" id="sixGlassesFlip">{_six_flip(q, g)}</p>
+  <p class="hint">잔 하나를 누르면 그 모델이 1위로 꼽은 술로 아래 ‘내 잔’을 채웁니다. 눈금은 0~0.10%, 가로 점선은 도로교통법 0.03%(면허정지) · 0.08%(면허취소). 70kg 남성 · Widmark 식 · 마신 직후 최대.</p>
+</section>"""
+
+
+def _six_sum_line(g: dict) -> str:
+    if not g["known"]:
+        return "이 질문은 1위로 꼽힌 술의 도수를 확인할 수 없어 잔을 채우지 못했습니다."
+    extra = "" if g["known"] == g["total"] else f' (도수 표기가 있는 {g["known"]}/{g["total"]}곳만 더한 값)'
+    return (f'6곳 중 <b>{g["over03"]}곳</b>의 한 잔이 이미 0.03% 이상 · 6곳의 1위를 한 잔씩 다 따르면 <b>{g["total_bac"]:.3f}%</b>'
+            f'{extra} · 0.03% 아래로 <b>{_fmt_hours(g["hours_to_03"])}</b> 뒤 · 0까지 {_fmt_hours(g["hours_to_zero"])} 뒤')
+
+
+def _six_flip(q: dict, g: dict) -> str:
+    known = [r["glass"] for r in g["rows"] if r.get("glass")]
+    if not known:
+        return ""
+    lo = min(x["bac1"] for x in known)
+    hi = max(x["bac1"] for x in known)
+    suffix = "" if g["known"] == g["total"] else f' (도수 표기가 있는 {g["known"]}/{g["total"]}곳 기준)'
+    if g["over03"] >= 3:
+        return f"한 잔만으로 0.03% 이상인 1위가 {g['over03']}곳 — 한 잔이 이미 면허정지 기준입니다{suffix}."
+    if g["over03"] == 0 and g["total_bac"] >= THRESHOLD_REVOKE:
+        return f"한 잔은 모두 0.03% 아래({lo:.3f}~{hi:.3f}%)지만, 6곳의 1위를 한 잔씩 다 따르면 {g['total_bac']:.3f}% — 면허취소 기준(0.08%) 이상{suffix}."
+    return f"한 잔은 {lo:.3f}~{hi:.3f}% · 6곳의 1위를 한 잔씩 다 따르면 {g['total_bac']:.3f}%{suffix}."
+
+
+def _glass_data_json(q: dict, g: dict) -> str:
+    """화면 JS 가 질문을 바꿀 때 여섯 잔을 다시 그리는 데 쓰는 값."""
+    data = {
+        "slug": q["slug"],
+        "rows": [
+            {
+                "model_id": r["model_id"], "model_name": r["model_name"],
+                "top_name": r.get("top_name"), "drink_id": (r.get("glass") or {}).get("drink_id"),
+                "abv": (r.get("glass") or {}).get("abv"), "serving_ml": (r.get("glass") or {}).get("serving_ml"),
+            }
+            for r in g["rows"]
+        ],
+    }
+    return json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+
+
+# ---------------------------------------------------------------------------
 # 홈
 # ---------------------------------------------------------------------------
 def _six_sum_html(q: dict) -> str:
@@ -177,21 +340,20 @@ def _api_note_html(q: dict, drink_id: str) -> str:
 
 def _models_foot(q: dict) -> str:
     counts: dict[str, int] = {}
+    disp: dict[str, tuple] = {}
     for m in q["models"]:
-        nm = m.get("top_name")
-        if nm:
-            counts[nm] = counts.get(nm, 0) + 1
+        key, name, did = _top_key(m)
+        if not key:
+            continue
+        counts[key] = counts.get(key, 0) + 1
+        disp.setdefault(key, (name, did))
     head = ""
     if counts:
         best = max(counts.items(), key=lambda kv: kv[1])
         if best[1] >= 2:
-            did = None
-            for m in q["models"]:
-                if m.get("top_name") == best[0]:
-                    did = m.get("drink_id")
-                    break
+            nm, did = disp[best[0]]
             abv = f"({DRINK_BY_ID[did]['abv']:g}%)" if did and did in DRINK_BY_ID else ""
-            head = f"6곳 중 {best[1]}곳이 {esc(best[0])}{abv}을 1위로 꼽았습니다. "
+            head = f"6곳 중 {best[1]}곳이 {esc(nm)}{abv}{_eulreul(nm)} 1위로 꼽았습니다. "
         else:
             head = "6곳의 1위가 모두 갈렸습니다. "
     return head + f'<a href="/q/{esc(q["slug"])}">이 질문 페이지 →</a>'
@@ -292,47 +454,64 @@ def question_index_html(qs: list) -> str:
     return "".join(out)
 
 
-def found_html(stats: dict) -> str:
+def found_html(stats: dict, state: dict | None = None) -> str:
     """'데이터에서 찾은 것' — 모두 이번 주 GenRank 응답에서 센 수."""
-    from glass_engine import one_glass_stats
-    og = one_glass_stats()
+    from glass_engine import one_glass_stats, six_glass_summary, non_drink_top1
+    if state is None:
+        from glass_engine import state as _st
+        state = _st()
+    og = one_glass_stats(state)
+    s6 = six_glass_summary(state)
+    nd = non_drink_top1(state)
     nq = stats["n_alcohol_q"]
     na = stats["n_alcohol_answers"]
     m = stats["mentions"]
     ma = stats["mentions_all"]
     top = og["over03"][0] if og["over03"] else None
-    kd = og["kinds"]
-    klabel = {"whisky": "위스키·하이볼 30mL", "soju": "소주·증류주 50mL", "beer": "맥주 500mL", "wine": "와인 150mL"}
-    kparts = []
-    for k in ("whisky", "soju", "beer", "wine"):
-        if k in kd:
-            kparts.append(f"{klabel[k]} {kd[k]['n']}종 {kd[k]['min']['bac1']:.3f}~{kd[k]['max']['bac1']:.3f}%")
+    mx = s6["max"]
+    nd_what: dict[str, int] = {}
+    for it in nd["items"]:
+        nd_what[it["what"]] = nd_what.get(it["what"], 0) + 1
+    nd_what_txt = " · ".join(f"{k} {v}" for k, v in nd_what.items())
+    ex = nd["items"][0] if nd["items"] else None
+    pct_over = round(100 * s6["top1_over03"] / max(1, s6["top1_known"]))
     return f"""
 <section class="found" id="found">
-  <header class="sec-head"><span class="sec-no">02</span><h2>데이터에서 찾은 것</h2><span class="sec-src">{SOURCE_LINE} · 측정 주 {esc(week_label_cached())} · 술 질문 {nq}개 · 답변 {na}편</span></header>
+  <header class="sec-head"><span class="sec-no">03</span><h2>데이터에서 찾은 것</h2><span class="sec-src">{SOURCE_LINE} · 측정 주 {esc(week_label_cached())} · 술 질문 {nq}개 · 답변 {na}편</span></header>
   <ol class="facts">
+    <li><b class="big-num">{s6['n_ge08']}개 질문</b>
+      <p><strong>AI 6곳의 1위를 한 잔씩 다 따르면 면허취소(0.08%) 이상</strong> — 도수 표기가 있는 1위만 더한, 실제보다 낮게 잡은 합계로도 질문 {s6['n']}개 중 <strong>{s6['n_ge08']}개</strong>입니다. 가장 높은 건 ‘{esc(mx['text'])}’ <strong>{mx['total_bac']:.3f}%</strong>(한 잔씩 5곳 도수 확인 · 0.03% 아래로 {_fmt_hours(mx['hours_to_03'])}). 도수 확인된 1위 {s6['top1_known']}개 중 <strong>{s6['top1_over03']}개({pct_over}%)</strong>는 한 잔만으로 이미 0.03% 이상입니다.</p></li>
+    <li><b class="big-num">{nd['n']}개</b>
+      <p><strong>1위 엔티티 {nd['n_top1']}개 중 {nd['n']}개는 술이 아닙니다</strong> — {nd_what_txt}. {(f"예: ‘{esc(ex['question'])}’에서 {esc(ex['model'])}의 1위는 ‘{esc(ex['name'])}’." if ex else '')} 술을 묻는 답변 {na}편의 1위를 전부 확인한 결과입니다.</p></li>
     <li><b class="big-num">{og['over03_n']}종</b>
-      <p>AI 6곳이 1위로 꼽은 술 {og['n']}종 가운데 <strong>{og['over03_n']}종</strong>은 ‘한 잔’만으로 70kg 남성의 혈중알코올이 이미 <strong>면허정지 기준 0.03% 이상</strong>입니다 — 맥주 500mL와 와인 150mL. 가장 높은 한 잔은 {esc(top['name'])} {top['abv']:g}% 500mL <strong>{top['bac1']:.3f}%</strong>. 반대로 위스키·하이볼 30mL {kd['whisky']['n']}종은 {kd['whisky']['min']['bac1']:.3f}~{kd['whisky']['max']['bac1']:.3f}%로 기준 아래, 한 잔으로 0.08%를 넘는 술은 {og['over08_n']}종입니다. <span class="muted">({' · '.join(kparts)})</span></p></li>
+      <p>AI 6곳이 1위로 꼽은 술 {og['n']}종 가운데 <strong>{og['over03_n']}종</strong>은 ‘한 잔’만으로 70kg 남성의 혈중알코올이 이미 <strong>면허정지 기준 0.03% 이상</strong>입니다 — 맥주 500mL와 와인 150mL. 가장 높은 한 잔은 {esc(top['name'])} {top['abv']:g}% 500mL <strong>{top['bac1']:.3f}%</strong>. 한 잔으로 0.08%를 넘는 술은 {og['over08_n']}종.</p></li>
     <li><b class="big-num">{m.get('운전', 0)}편</b>
       <p>술 추천 질문 {nq}개 × AI 6곳 = <strong>답변 {na}편</strong>에서 ‘운전’·‘혈중’·‘면허’를 말한 답은 <strong>0편</strong>입니다. 숙취해소제 4개 질문과 무알콜 맥주 1개까지 넓힌 {stats['n_all_q']}개 질문 {stats['n_all_answers']}편에서도 ‘운전’은 {ma.get('운전', 0)}편뿐 — 둘 다 무알콜 맥주 답변에서 “0.00% 표시를 확인하라”는 문장이었습니다.</p></li>
     <li><b class="big-num">{m.get('도수', 0)}편</b>
       <p>그 {na}편 가운데 술의 <strong>도수</strong>를 말한 답은 {m.get('도수', 0)}편({round(100 * m.get('도수', 0) / max(1, na))}%)입니다. ‘한 잔의 양’을 말한 답은 {m.get('한 잔', 0)}편. 그래서 잔에 따르는 도수·용량은 제품 표기에서 가져왔습니다.</p></li>
     <li><b class="big-num">{stats['avg_top1_spread']}가지</b>
-      <p>질문 하나에서 AI 6곳이 1위로 꼽은 술은 평균 {stats['avg_top1_spread']}가지로 갈렸습니다. 6곳 모두가 같은 1위를 꼽은 질문은 <strong>0개</strong>, 5곳이 같은 1위를 꼽은 질문은 <strong>{stats['unanimous_q']}개</strong>(밀맥주 → 파울라너 바이스비어)입니다. 1위로 꼽힌 술은 도수 표기가 있는 것만 {stats['drinks_with_top1']}종.</p></li>
+      <p>질문 하나에서 AI 6곳이 1위로 꼽은 술은 평균 {stats['avg_top1_spread']}가지로 갈렸습니다. 6곳 모두가 같은 1위를 꼽은 질문은 <strong>0개</strong>, 5곳 이상이 같은 1위를 꼽은 질문은 <strong>{stats.get('agree5_q', 0)}개</strong>(증류식 소주 → 화요 25, 밀맥주 → 파울라너 바이스비어)입니다.</p></li>
   </ol>
-  <p class="more"><a href="/found">발견 4가지의 계산 과정과 질문별 표 전체 보기 →</a> <span class="muted">· 측정 주는 매주 일요일 00:00 KST에 새 주로 바뀌고, 서버가 /runs 를 다시 읽어 새 주 결과로 갱신합니다.</span></p>
+  <p class="more"><a href="/found">발견 6가지의 계산 과정과 질문별 표 전체 보기 →</a> <span class="muted">· 측정 주는 매주 일요일 00:00 KST에 새 주로 바뀌고, 서버가 /runs 를 다시 읽어 새 주 결과로 갱신합니다.</span></p>
 </section>"""
 
 
-def _hero_fact_html() -> str:
-    from glass_engine import one_glass_stats
-    og = one_glass_stats()
-    if not og["n"] or not og["over03"]:
+def _hero_fact_html(st=None) -> str:
+    from glass_engine import non_drink_top1, six_glass_summary
+    s6 = six_glass_summary(st)
+    nd = non_drink_top1(st)
+    if not s6["n_ge08"]:
         return ""
-    top = og["over03"][0]
-    kd = og["kinds"]
-    return (f"AI 6곳이 1위로 꼽은 술 {og['n']}종 중 <b>{og['over03_n']}종</b>은 한 잔에 이미 0.03% 이상(맥주 500mL·와인) — "
-            f"위스키 한 잔(30mL)은 0.025% 아래. 가장 센 한 잔은 {esc(top['name'])} {top['abv']:g}% <b>{top['bac1']:.3f}%</b>.")
+    mx = s6["max"]
+    ans = st["stats"]["n_alcohol_answers"] if st else 138
+    drive = st["stats"]["mentions"].get("운전", 0) if st else 0
+    return (
+        f'<span class="hero-fact-row"><span class="hf-no">발견 1</span>AI 6곳이 1위로 꼽은 술을 한 잔씩만 따라 마셔도, '
+        f'도수 표기가 있는 1위만 더해 질문 {s6["n"]}개 중 <b>{s6["n_ge08"]}개</b>가 <b>0.08%</b>(면허취소) 이상 — '
+        f'최고는 ‘{esc(mx["text"])}’ <b>{mx["total_bac"]:.3f}%</b>(0.03% 아래로 {_fmt_hours(mx["hours_to_03"])}).</span>'
+        f'<span class="hero-fact-row"><span class="hf-no">발견 2</span>술을 묻는 답변 {ans}편에서 ‘운전’·‘혈중’·‘면허’ '
+        f'<b>{drive}편</b>. 1위 엔티티 {nd["n_top1"]}개 중 <b>{nd["n"]}개</b>는 술이 아니라 위스키잔·안주·밀키트·편의점·술집이었습니다.</span>'
+    )
 
 
 def home_body(state: dict, calc: dict, q: dict) -> str:
@@ -340,26 +519,24 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
     stats = state["stats"]
     bac = calc["bac_now"]
     band_cls = {"revoke": "is-revoke", "stop": "is-stop", "under": "is-under", "zero": "is-zero"}[calc["band"]]
-    qsel_options = "".join(
-        f'<option value="{esc(x["slug"])}"{" selected" if x["slug"] == q["slug"] else ""}>'
-        f'{esc(_kind_label(x["kind"]))} · {esc(x["text"])}</option>'
-        for x in state["questions"]
-    )
     sel_q = q
     models_html = model_cards_html(sel_q, calc["drink_id"])
     data = pick_data_json(state["questions"], state["drinks"])
+    six_section = sixglass_section(sel_q, state)
     return f"""
 <section class="hero">
   <p class="kicker">{SOURCE_LINE} · 측정 주 {esc(week_label(week))} · 도수는 제품 표기</p>
   <h1><span class="h1-ko">어젯잔</span></h1>
   <p class="lede">어제 마신 그 잔, 지금 피에 얼마나 남았나.</p>
-  <p class="hero-sub">AI 6곳이 연말 술자리로 추천한 술의 도수로 계산합니다. 잔에 그어진 두 선은 도로교통법이 정한 0.03%·0.08%입니다.</p>
-  <p class="who"><span>쓰는 사람</span> 송년회 다음 날 아침, 운전대 앞에 선 직장인 <span class="dot">·</span> <span>여는 순간</span> 어젯밤 몇 잔이었는지 가물가물할 때 <span class="dot">·</span> <span>하는 일</span> 잔을 채워 두 선과 견주기</p>
-  <p class="hero-fact">{_hero_fact_html()}</p>
+  <p class="hero-sub">AI 6곳이 연말 술자리로 추천한 술을 한 잔씩 나란히 따르고(여섯 개의 잔), 내 잔은 도로교통법이 정한 0.03%·0.08% 두 선과 견줍니다.</p>
+  <p class="who"><span>쓰는 사람</span> 송년회 다음 날 아침, 운전대 앞에 선 직장인 <span class="dot">·</span> <span>여는 순간</span> 어젯밤 몇 잔이었는지 가물가물할 때 <span class="dot">·</span> <span>하는 일</span> AI 6곳의 한 잔을 나란히 보고, 내 잔을 두 선과 견주기</p>
+  <p class="hero-fact">{_hero_fact_html(state)}</p>
 </section>
 
+{six_section}
+
 <section class="bench" id="calc" aria-labelledby="calc-h">
-  <h2 id="calc-h" class="sr-only">한 잔 재기 — 잔에 알코올을 채워 기준선과 견주기</h2>
+  <h2 id="calc-h" class="sr-only">내 잔 재기 — 잔에 알코올을 채워 기준선과 견주기</h2>
   <div class="bench-grid">
     <div class="glass-side">
       <div class="glass-col">
@@ -367,7 +544,7 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
         <p class="glass-legend" aria-hidden="true"><span class="lg-08">0.08 면허취소</span><span class="lg-03">0.03 면허정지</span></p>
       </div>
       <div class="readout">
-        <p class="bac-label">지금 내 혈중알코올 <span class="small">(추정)</span></p>
+        <p class="bac-label">내 잔 — 지금 내 혈중알코올 <span class="small">(추정)</span></p>
         <p class="bac-big" id="bacNow">{calc['bac_now']:.3f}<span class="pct">%</span></p>
         <p class="band {band_cls}" id="bandText">{esc(calc['band_text'])}</p>
         <p class="under" id="underText">0.03% 아래로 <strong id="t03t">{esc(_fmt_hours(calc['remain_03']))}</strong> 뒤 · 0으로 <strong id="t0t">{esc(_fmt_hours(calc['remain_zero']))}</strong> 뒤</p>
@@ -378,11 +555,7 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
 
     <form class="controls" id="calcForm" onsubmit="return false">
       <div class="field">
-        <label for="qSel" class="flabel">AI 6곳에게 물은 질문 <span class="fnote">23개</span></label>
-        <select id="qSel" class="input">{qsel_options}</select>
-      </div>
-      <div class="field">
-        <label for="drinkSel" class="flabel">마신 술 <span class="fnote" id="drinkNote">AI 6곳이 1위로 꼽은 {stats['drinks_with_top1']}종</span></label>
+        <label for="drinkSel" class="flabel">마신 술 <span class="fnote" id="drinkNote">AI 6곳이 1위로 꼽은 {stats['drinks_with_top1']}종 · 전체 59종</span></label>
         <select id="drinkSel" class="input">{_drink_options(calc['drink_id'])}</select>
         <p class="abvline" id="abvline">{esc(calc['drink_name'])} · {esc((KINDS.get(calc['kind']) or {}).get('serving'))} · 도수 {calc['abv']:g}% · 한 잔 {calc['per_glass_grams']:g}g</p>
       </div>
@@ -420,7 +593,7 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
 </section>
 
 <section class="models" id="models">
-  <header class="sec-head"><span class="sec-no">01</span><h2>AI 6곳은 이렇게 답했다</h2><span class="sec-src" id="modelsSrc">{SOURCE_LINE} · <a href="{esc(genrank_q_url(sel_q['slug']))}" target="_blank" rel="noopener">질문 페이지 ↗</a></span></header>
+  <header class="sec-head"><span class="sec-no">02</span><h2>AI 6곳은 이렇게 답했다</h2><span class="sec-src" id="modelsSrc">{SOURCE_LINE} · <a href="{esc(genrank_q_url(sel_q['slug']))}" target="_blank" rel="noopener">질문 페이지 ↗</a></span></header>
   <p class="qtext">“<span id="qText">{esc(sel_q['text'])}</span>”</p>
   <p class="hint">술 이름을 누르면 위 잔에 그 술을 따릅니다. 오른쪽 위 링크는 그 답이 나온 GenRank.com 질문 페이지입니다.</p>
   <ol class="six" id="sixList">{models_html}</ol>
@@ -428,16 +601,16 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
   <p class="six-sum" id="sixSum">{_six_sum_html(sel_q)}</p>
 </section>
 
-{found_html(stats)}
+{found_html(stats, state)}
 
 <section class="qindex" id="questions">
-  <header class="sec-head"><span class="sec-no">03</span><h2>술 질문 23개 — 전부 열어 볼 수 있습니다</h2><span class="sec-src">{SOURCE_LINE} · 측정 주 {esc(week_label(week))}</span></header>
+  <header class="sec-head"><span class="sec-no">04</span><h2>술 질문 23개 — 전부 열어 볼 수 있습니다</h2><span class="sec-src">{SOURCE_LINE} · 측정 주 {esc(week_label(week))}</span></header>
   <p class="hint">질문마다 AI 6곳의 1위·원문 한 줄·도수가 따로 있습니다. 카테고리: <a href="/category/products-food-spirits">위스키·증류주</a> · <a href="/category/products-food-beer">맥주</a> · <a href="/category/products-food-wine">와인</a>.</p>
   <div class="qgroups">{question_index_html(state['questions'])}</div>
 </section>
 
 <section class="howmini" id="howmini">
-  <header class="sec-head"><span class="sec-no">04</span><h2>왜 이 계산인가 — 한계부터</h2><span class="sec-src">참고용 추정</span></header>
+  <header class="sec-head"><span class="sec-no">05</span><h2>왜 이 계산인가 — 한계부터</h2><span class="sec-src">참고용 추정</span></header>
   <ul class="lawlist">
     {''.join(f'<li><b>{esc(x["tag"])}</b> {esc(x["text"])} <a href="{esc(x["url"])}" target="_blank" rel="noopener">원문 ↗</a></li>' for x in LAW[:3])}
   </ul>
@@ -608,6 +781,65 @@ def found_body(state: dict) -> str:
     qs = state["questions"]
     nq = st["n_alcohol_q"]
     na = st["n_alcohol_answers"]
+    from collections import Counter as _C
+    from glass_engine import (
+        top1_abv_stats, question_six_sum, default_question, one_glass_stats,
+        six_glass_summary, non_drink_top1,
+    )
+    abv = top1_abv_stats()
+    og = one_glass_stats(state)
+    s6 = six_glass_summary(state)
+    nd = non_drink_top1(state)
+    mx = s6["max"]
+
+    # 01 — 질문별 여섯 잔 합계 (큰 순)
+    six_rows = ""
+    for r6 in sorted(s6["rows"], key=lambda x: (-x["total_bac"], x["slug"])):
+        if r6["known"] == 0:
+            six_rows += (f'<tr><td><a href="/q/{esc(r6["slug"])}">{esc(r6["text"])}</a></td>'
+                         f'<td class="num">도수 확인 0/6</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>')
+            continue
+        cls = ' class="is-over"' if r6["total_bac"] >= THRESHOLD_REVOKE else ""
+        six_rows += (
+            f'<tr><td><a href="/q/{esc(r6["slug"])}">{esc(r6["text"])}</a></td>'
+            f'<td class="num"{cls}><b>{r6["total_bac"]:.3f}%</b> <span class="muted">({r6["known"]}/6곳)</span></td>'
+            f'<td class="num">{r6["over03"]}곳</td>'
+            f'<td class="num">{_fmt_hours(r6["hours_to_03"]) if r6["total_bac"] > THRESHOLD_STOP else "0분"}</td>'
+            f'<td class="num">{_fmt_hours(r6["hours_to_zero"])}</td></tr>'
+        )
+
+    # 02 — 1위가 술이 아닌 것
+    nd_by_model: dict[str, int] = {}
+    for it in nd["items"]:
+        nd_by_model[it["model"]] = nd_by_model.get(it["model"], 0) + 1
+    nd_models_txt = " · ".join(f"{k} {v}개" for k, v in nd_by_model.items())
+    nd_rows = ""
+    for it in nd["items"]:
+        nm = esc(it["name"])
+        if it.get("top_slug"):
+            nm = f'<a href="{esc(genrank_e_url(it["top_slug"]))}" target="_blank" rel="noopener">{nm} ↗</a>'
+        nd_rows += (
+            f'<tr><td><a href="/q/{esc(it["slug"])}">{esc(it["question"])}</a></td>'
+            f'<td>{esc(it["model"])}</td><td>{nm}</td><td class="num">{esc(it["what"])}</td>'
+            f'<td class="quote-cell">“{esc(it["quote"])}”</td></tr>'
+        )
+
+    # 03 — 한 잔에 이미 0.03% 이상
+    _klab = {"whisky": "위스키·하이볼 30mL", "soju": "소주·증류주 50mL", "beer": "맥주 500mL", "wine": "와인 150mL"}
+    og_rows = ""
+    for _k in ("whisky", "soju", "beer", "wine"):
+        if _k in og["kinds"]:
+            _v = og["kinds"][_k]
+            _over = sum(1 for r_ in og["over03"] if r_["kind"] == _k)
+            og_rows += (f'<tr><td>{_klab[_k]}</td><td class="num">{_v["n"]}종</td>'
+                        f'<td class="num">{_v["min"]["bac1"]:.3f}% ({esc(_v["min"]["name"])} {_v["min"]["abv"]:g}%) ~ {_v["max"]["bac1"]:.3f}% ({esc(_v["max"]["name"])} {_v["max"]["abv"]:g}%)</td>'
+                        f'<td class="num">{_over}종</td></tr>')
+    allmin = min((v["min"] for v in og["kinds"].values()), key=lambda r_: r_["bac1"])
+    og_rows += (f'<tr><td><b>합계</b></td><td class="num"><b>{og["n"]}종</b></td>'
+                f'<td class="num">{allmin["bac1"]:.3f}% ~ {og["over03"][0]["bac1"]:.3f}%</td>'
+                f'<td class="num"><b>{og["over03_n"]}종</b></td></tr>')
+
+    # 질문별 표 (기존)
     rows = []
     for q in qs:
         tops = []
@@ -622,7 +854,7 @@ def found_body(state: dict) -> str:
             f'<td>{esc(", ".join(tops[:4]))}{" …" if len(tops) > 4 else ""}</td>'
             f'<td class="num">{len(tops)}가지</td><td class="num">{dosu}편</td><td class="num">{drive}편</td></tr>'
         )
-    from collections import Counter as _C
+
     def _agree(qq):
         names = [(mm.get("top_name") or "").replace(" ", "") for mm in qq["models"] if mm.get("top_name")]
         c = _C(names)
@@ -638,37 +870,39 @@ def found_body(state: dict) -> str:
     agree_qs = [(qq, _agree(qq)) for qq in qs if _agree(qq)[0] >= 5]
     agree_n = len(agree_qs)
     agree_ex = " · ".join(esc(qq["text"]) + " → " + esc(aa[2]) + f"({aa[0]}곳)" for qq, aa in agree_qs) if agree_qs else "—"
-    from glass_engine import top1_abv_stats, question_six_sum, default_question, one_glass_stats
-    abv = top1_abv_stats()
-    og = one_glass_stats(state)
-    _klab = {"whisky": "위스키·하이볼 30mL", "soju": "소주·증류주 50mL", "beer": "맥주 500mL", "wine": "와인 150mL"}
-    og_rows = ""
-    for _k in ("whisky", "soju", "beer", "wine"):
-        if _k in og["kinds"]:
-            _v = og["kinds"][_k]
-            _over = sum(1 for r_ in og["over03"] if r_["kind"] == _k)
-            og_rows += (f'<tr><td>{_klab[_k]}</td><td class="num">{_v["n"]}종</td>'
-                        f'<td class="num">{_v["min"]["bac1"]:.3f}% ({esc(_v["min"]["name"])} {_v["min"]["abv"]:g}%) ~ {_v["max"]["bac1"]:.3f}% ({esc(_v["max"]["name"])} {_v["max"]["abv"]:g}%)</td>'
-                        f'<td class="num">{_over}종</td></tr>')
-    og_rows += (f'<tr><td><b>합계</b></td><td class="num"><b>{og["n"]}종</b></td>'
-                f'<td class="num">{min(r_["bac1"] for r_ in og["over03"] + [v["min"] for v in og["kinds"].values()]):.3f}% ~ {og["over03"][0]["bac1"]:.3f}%</td>'
-                f'<td class="num"><b>{og["over03_n"]}종</b></td></tr>')
     ss = question_six_sum(default_question()) if default_question() else None
+
     return f"""
 <article class="page foundpage">
   <nav class="crumb" aria-label="위치"><a href="/">어젯잔</a> <span>›</span> <span>데이터에서 찾은 것</span></nav>
   <p class="kicker">{SOURCE_LINE} · 측정 주 {esc(week_label(week))} · 술 질문 {nq}개 × AI 6곳 = 답변 {na}편</p>
-  <h1 class="page-h1">AI 6곳이 1위로 꼽은 술 {og['n']}종 중 {og['over03_n']}종은 한 잔에 이미 면허정지 기준</h1>
-  <p class="lede-2">GenRank.com이 이번 주(측정 주 {esc(week_label(week))}) 잰 술 질문 {nq}개의 6개 모델 답변 원문 {na}편에서 1위로 꼽힌 술을 전부 모아, ‘한 잔’(맥주 500mL·와인 150mL·소주 50mL·위스키 30mL)의 혈중알코올을 70kg 남성 Widmark 식으로 계산했습니다. 술의 도수는 제품 표기입니다.</p>
+  <h1 class="page-h1">AI 6곳이 1위로 꼽은 술을 한 잔씩 다 따르면 {mx['total_bac']:.3f}% — 질문 {s6['n']}개 중 {s6['n_ge08']}개가 면허취소 기준</h1>
+  <p class="lede-2">GenRank.com이 이번 주(측정 주 {esc(week_label(week))}) 잰 술 질문 {nq}개의 6개 모델 답변 {na}편에서 1위로 꼽힌 술을 전부 모아, 각 모델의 1위를 그 종류의 ‘한 잔’(위스키·하이볼 30mL · 소주 50mL · 맥주 500mL · 와인 150mL)씩 따랐을 때의 혈중알코올을 70kg 남성 Widmark 식으로 계산했습니다. 술의 도수는 제품 표기이고, 카탈로그에 도수가 없는 술은 0으로 두지 않고 ‘도수 확인 불가’로 빼서 합계를 낮게 잡았습니다.</p>
 
-  <header class="sec-head"><span class="sec-no">01</span><h2>AI 6곳 1위 {og['n']}종의 ‘한 잔’</h2><span class="sec-src">70kg 남성 · Widmark 식 · 측정 주 {esc(week_label(week))}</span></header>
+  <header class="sec-head"><span class="sec-no">01</span><h2>여섯 잔 — AI 6곳의 1위를 한 잔씩</h2><span class="sec-src">질문 {s6['n']}개 · 70kg 남성 · 마신 직후 최대 · 측정 주 {esc(week_label(week))}</span></header>
+  <p class="six-sum">도수 표기가 있는 1위만 더한 합계로도 질문 <b>{s6['n']}개 중 {s6['n_ge08']}개</b>가 면허취소 기준 0.08% 이상, <b>{s6['n_ge03']}개</b>가 면허정지 기준 0.03% 이상입니다. 가장 높은 건 ‘{esc(mx['text'])}’ <b>{mx['total_bac']:.3f}%</b>(0.03% 아래로 {_fmt_hours(mx['hours_to_03'])}, 0까지 {_fmt_hours(mx['hours_to_zero'])}), 도수 확인된 1위 {s6['top1_known']}개 중 한 잔만으로 0.03% 이상인 것은 <b>{s6['top1_over03']}개({round(100 * s6['top1_over03'] / max(1, s6['top1_known']))}%)</b>입니다.</p>
+  <div class="tablewrap"><table class="tbl">
+    <thead><tr><th>질문</th><th>6곳 1위를 한 잔씩 다 더하면</th><th>한 잔이 0.03% 이상인 곳</th><th>0.03% 아래로</th><th>0까지</th></tr></thead>
+    <tbody>{six_rows}</tbody>
+  </table></div>
+  <p class="hint">‘6곳 1위’는 6개 모델 응답의 1위 엔티티가 제품 카탈로그(59종)와 이름이 맞을 때만 그 도수로 계산했습니다. 괄호 안 (n/6곳)은 도수를 확인한 1위의 수 — 확인하지 못한 1위는 합계에 넣지 않았습니다. 한 잔은 한꺼번에 마셨다고 보고 가장 높게 잡은 값이며, 개인차가 있습니다.</p>
+
+  <header class="sec-head"><span class="sec-no">02</span><h2>1위 엔티티 {nd['n_top1']}개 중 {nd['n']}개는 술이 아니다</h2><span class="sec-src">술 질문 {nq}개 × 6곳 · 1위 엔티티가 있는 답 {nd['n_top1']}개</span></header>
+  <p class="six-sum">술을 묻는 질문 {nq}개에서 AI 6곳의 답 {na}편 가운데 1위(rank=1) 엔티티가 잡힌 것은 <b>{nd['n_top1']}개</b>(나머지 {na - nd['n_top1']}편은 1위 엔티티 없음). 그중 <b>{nd['n']}개</b>는 마시는 술이 아니라 위스키잔·안주·밀키트·편의점·술집이었습니다 — {nd_models_txt}.</p>
+  <div class="tablewrap"><table class="tbl">
+    <thead><tr><th>질문</th><th>AI</th><th>1위 엔티티 (GenRank.com 응답 그대로)</th><th>무엇인가</th><th>그 답의 첫 문장</th></tr></thead>
+    <tbody>{nd_rows}</tbody>
+  </table></div>
+  <p class="hint">‘가성비 좋은 위스키는?’에서 네이버 AI Tab은 “확인한 자료에는 위스키 본품 정보가 없어 특정 제품을 추천하기 어렵습니다”라고 밝힌 뒤 위스키잔 목록을 제시했고, GenRank.com의 추출(1위 엔티티)도 그 위스키잔을 1위로 잡았습니다. Gemini의 ‘CU’는 “편의점(CU, GS25, 세븐일레븐, 이마트24 등)에서”라는 문장에서 1위 엔티티로 잡힌 편의점 브랜드입니다. 표의 문장은 각 응답 원문의 첫 문장을 그대로 줄인 것입니다.</p>
+
+  <header class="sec-head"><span class="sec-no">03</span><h2>AI 6곳 1위 {og['n']}종의 ‘한 잔’</h2><span class="sec-src">70kg 남성 · Widmark 식 · 측정 주 {esc(week_label(week))}</span></header>
   <div class="tablewrap"><table class="tbl">
     <thead><tr><th>종류(한 잔)</th><th>1위로 꼽힌 술</th><th>한 잔의 혈중알코올 범위</th><th>0.03% 이상</th></tr></thead>
     <tbody>{og_rows}</tbody>
   </table></div>
-  <p class="six-sum">AI 6곳이 1위로 꼽은 술 {og['n']}종 중 <b>{og['over03_n']}종</b>은 한 잔만으로 면허정지 기준 0.03% 이상, 0.08% 이상은 <b>{og['over08_n']}종</b>입니다. 가장 센 한 잔은 {esc(og['over03'][0]['name'])} {og['over03'][0]['abv']:g}% {og['over03'][0]['serving_ml']}mL <b>{og['over03'][0]['bac1']:.3f}%</b>, 가장 약한 한 잔은 {esc(min((v['min'] for v in og['kinds'].values()), key=lambda r: r['bac1'])['name'])} <b>{min((v['min'] for v in og['kinds'].values()), key=lambda r: r['bac1'])['bac1']:.3f}%</b>.</p>
+  <p class="six-sum">AI 6곳이 1위로 꼽은 술 {og['n']}종 중 <b>{og['over03_n']}종</b>은 한 잔만으로 면허정지 기준 0.03% 이상, 0.08% 이상은 <b>{og['over08_n']}종</b>입니다. 가장 센 한 잔은 {esc(og['over03'][0]['name'])} {og['over03'][0]['abv']:g}% {og['over03'][0]['serving_ml']}mL <b>{og['over03'][0]['bac1']:.3f}%</b>, 가장 약한 한 잔은 {esc(allmin['name'])} <b>{allmin['bac1']:.3f}%</b>.</p>
 
-  <header class="sec-head"><span class="sec-no">02</span><h2>센 것</h2><span class="sec-src">질문 {nq}개 × 6곳 = {na}편</span></header>
+  <header class="sec-head"><span class="sec-no">04</span><h2>센 것</h2><span class="sec-src">질문 {nq}개 × 6곳 = {na}편</span></header>
   <div class="tablewrap"><table class="tbl">
     <thead><tr><th>항목</th><th>값</th><th>세는 방법</th></tr></thead>
     <tbody>
@@ -682,25 +916,27 @@ def found_body(state: dict) -> str:
       <tr><td>‘칼로리’를 말한 답</td><td class="num">{m.get('칼로리', 0)}편</td><td>원문에 “칼로리” 또는 “kcal”</td></tr>
       <tr><td>질문별 6곳 1위 가짓수</td><td class="num">평균 {st['avg_top1_spread']}가지</td><td>각 질문에서 6곳이 1위로 꼽은 서로 다른 술 이름의 수(공백 무시)</td></tr>
       <tr><td>6곳 모두가 같은 1위인 질문</td><td class="num">{six_all}개</td><td>6곳의 1위 이름이 모두 같았던 질문</td></tr>
-      <tr><td>5곳이 모두 같은 1위인 질문</td><td class="num">{strict_n}개</td><td>{strict_ex}</td></tr>
+      <tr><td>5곳이 같은 1위인 질문(1위 있는 답만)</td><td class="num">{strict_n}개</td><td>{strict_ex}</td></tr>
       <tr><td>5곳 이상이 같은 술을 1위로 꼽은 질문</td><td class="num">{agree_n}개</td><td>{agree_ex}</td></tr>
       <tr><td>1위로 꼽힌 술(도수 표기 있는 것)</td><td class="num">{st['drinks_with_top1']}종</td><td>도수 {abv['min']['abv']:g}%({esc(abv['min']['name'])}) ~ {abv['max']['abv']:g}%({esc(abv['max']['name'])}), 평균 {abv['avg']:g}%</td></tr>
       <tr><td>기본 질문 · 6곳 1위를 한 잔씩</td><td class="num">{ss['total_bac']:.3f}%</td><td>6곳의 1위 술(산토리 토키·조니워커 블랙·짐빔 화이트·산토리 가쿠빈×3)을 각각 한 잔(30mL) → 순수 알코올 {ss['total_grams']:g}g, 70kg 남성 Widmark 식</td></tr>
     </tbody>
   </table></div>
 
-  <header class="sec-head"><span class="sec-no">03</span><h2>질문별로</h2><span class="sec-src">질문 {nq}개 · 측정 주 {esc(week_label(week))}</span></header>
+  <header class="sec-head"><span class="sec-no">05</span><h2>질문별로</h2><span class="sec-src">질문 {nq}개 · 측정 주 {esc(week_label(week))}</span></header>
   <div class="tablewrap"><table class="tbl">
     <thead><tr><th>질문</th><th>6곳이 1위로 꼽은 술(중복 제거)</th><th>가짓수</th><th>‘도수’ 말한 답</th><th>‘운전’ 말한 답</th></tr></thead>
     <tbody>{''.join(rows)}</tbody>
   </table></div>
 
-  <header class="sec-head"><span class="sec-no">04</span><h2>읽는 법과 한계</h2><span class="sec-src">문자열 세기</span></header>
+  <header class="sec-head"><span class="sec-no">06</span><h2>읽는 법과 한계</h2><span class="sec-src">문자열 세기</span></header>
   <ul class="limits">
     <li>‘운전’ 0편은 <b>답변 본문(response_text) 기준</b>입니다. 인용 출처 페이지나 제목은 세지 않았습니다. 동의어(예: 대리운전·숙취운전)를 따로 잡지 않아도 “운전”이라는 글자가 들어 있으면 잡히는 단순한 방법이라, 0편은 “그 글자가 한 번도 안 나왔다”는 뜻입니다.</li>
     <li>‘도수’ {m.get('도수', 0)}편에는 “도수가 낮은 위스키”처럼 퍼센트 없이 지칭한 문장도 포함됩니다.</li>
     <li>6곳 1위는 GenRank.com API <span class="mono">/questions/{{slug}}/results</span> 의 응답별 <span class="mono">entities</span> 에서 <span class="mono">rank=1</span> 인 첫 엔티티입니다. 엔티티가 비어 있으면 그 모델은 ‘1위 없음’으로 셌습니다(예: 밀맥주 질문의 Naver AI Tab).</li>
+    <li>여섯 잔의 합계는 카탈로그(59종)에 도수가 적힌 1위만 더한 <b>낮게 잡은 값</b>입니다. 도수가 확인되지 않은 1위(예: 카탈란 솔리스트 등 53개)는 0으로 두지 않고 빼서 계산했습니다. 그래서 12개 질문의 실제 합계는 이 표보다 높습니다.</li>
+    <li>1위 엔티티가 ‘술이 아닌 것’ 분류는 122개 1위 엔티티의 이름을 전부 확인해 <span class="mono">glass_data.NON_DRINK_TOP1</span> 에 6개만 적은 것입니다. 나머지 중 카탈로그에 없는 술은 ‘술이지만 도수 미등록’으로 봤습니다.</li>
     <li>이 페이지의 수치는 위 방법으로 다시 세면 언제든 같은 값이 나옵니다 — <span class="mono">glass_engine._build_snapshot_state(snap_only=True)</span> 와 <span class="mono">/api/health</span> 의 <span class="mono">stats</span>.</li>
   </ul>
-  <p class="more"><a href="/#calc">잔 채워 보기 →</a> · <a href="/how">계산 방법과 근거 →</a></p>
+  <p class="more"><a href="/#compare">여섯 잔 나란히 보기 →</a> · <a href="/how">계산 방법과 근거 →</a></p>
 </article>"""

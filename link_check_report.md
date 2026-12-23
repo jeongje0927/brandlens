@@ -1,6 +1,6 @@
 # 어젯잔 — 링크·페이지 검증 기록
 
-- 생성: 2026-12-23 13:34 KST · 대상: 로컬 Flask + 스냅샷 폴백
+- 생성: 2026-12-23 14:24 KST · 대상: 로컬 Flask + 스냅샷 폴백
 - 사이트맵 페이지 **60개** (전부 HTTP 200: 예)
 - 화면에 실린 GenRank.com 개별 링크 **115개** — 질문(q) 23 · 엔티티(e) 89 · 카테고리(c) 3
 - 내부 링크 **62개** (200 아니면: 0개)
@@ -9,66 +9,66 @@
 
 | 경로 | HTTP | 바이트 |
 |---|---|---|
-| `/` | 200 | 80,961 |
-| `/how` | 200 | 9,491 |
-| `/found` | 200 | 14,444 |
-| `/category/products-food-spirits` | 200 | 5,899 |
-| `/category/products-food-beer` | 200 | 5,470 |
-| `/category/products-food-wine` | 200 | 5,878 |
-| `/q/food-spirits-best-bourbon` | 200 | 11,020 |
-| `/q/food-spirits-best-gift` | 200 | 11,535 |
-| `/q/food-spirits-best-highball` | 200 | 11,432 |
-| `/q/food-spirits-best-single-malt-2` | 200 | 10,825 |
-| `/q/food-spirits-transactional-gift` | 200 | 10,581 |
-| `/q/whiskeys-beginners-ko` | 200 | 11,339 |
-| `/q/whiskeys-offer-value-money-ko` | 200 | 11,108 |
-| `/q/food-spirits-best-soju` | 200 | 9,826 |
-| `/q/beers-offer-value-money-ko` | 200 | 10,084 |
-| `/q/food-beer-best-convenience-store-beer` | 200 | 10,897 |
-| `/q/food-beer-best-dark-beer` | 200 | 9,986 |
-| `/q/food-beer-best-general` | 200 | 11,358 |
-| `/q/food-beer-best-general-2` | 200 | 10,030 |
-| `/q/food-beer-best-lager` | 200 | 10,644 |
-| `/q/food-beer-best-wheat-beer` | 200 | 9,942 |
-| `/q/budget-friendly-wines-ko` | 200 | 10,612 |
-| `/q/food-wine-best-general` | 200 | 10,891 |
-| `/q/food-wine-best-red-wine` | 200 | 10,582 |
-| `/q/food-wine-best-sparkling-wine` | 200 | 10,295 |
-| `/q/food-wine-best-white-wine` | 200 | 10,335 |
-| `/q/food-wine-best-wine-gift` | 200 | 10,573 |
-| `/q/food-wine-best-wine-pairing-2` | 200 | 9,866 |
-| `/q/wines-beginners-ko` | 200 | 9,303 |
-| `/drink/guinness-draught` | 200 | 7,974 |
-| `/drink/asahi-super-dry` | 200 | 7,752 |
-| `/drink/cass-fresh` | 200 | 7,079 |
-| `/drink/paulaner-weissbier` | 200 | 7,713 |
-| `/drink/hwayo-25` | 200 | 6,806 |
-| `/drink/johnnie-black` | 200 | 7,763 |
-| `/drink/glenfiddich-12` | 200 | 7,181 |
-| `/drink/suntory-kakubin` | 200 | 7,109 |
-| `/drink/ardbeg-10` | 200 | 6,898 |
-| `/drink/montes-classic-cs` | 200 | 6,857 |
-| `/drink/balvenie-doublewood-12` | 200 | 7,153 |
-| `/drink/wild-turkey-101` | 200 | 7,802 |
-| `/drink/makers-mark` | 200 | 7,547 |
-| `/drink/casillero-del-diablo-cs` | 200 | 7,553 |
-| `/drink/laphroaig-10` | 200 | 6,936 |
-| `/drink/buffalo-trace` | 200 | 6,930 |
-| `/drink/montes-alpha-cs` | 200 | 6,924 |
-| `/drink/corona-extra` | 200 | 6,484 |
-| `/drink/terra` | 200 | 7,232 |
-| `/drink/glenmorangie-10` | 200 | 7,147 |
-| `/drink/ballantines-finest` | 200 | 7,518 |
-| `/drink/heineken` | 200 | 7,243 |
-| `/drink/jim-beam-white` | 200 | 7,053 |
-| `/drink/talisker-10` | 200 | 7,080 |
-| `/drink/tsingtao` | 200 | 6,658 |
-| `/drink/johnnie-blue` | 200 | 7,288 |
-| `/drink/blue-moon` | 200 | 6,821 |
-| `/drink/chivas-12` | 200 | 6,650 |
-| `/drink/pilsner-urquell` | 200 | 6,644 |
-| `/drink/michelob-ultra` | 200 | 6,526 |
-| `/drink/suntory-toki` | 200 | 6,396 |
+| `/` | 200 | 90,214 |
+| `/how` | 200 | 9,353 |
+| `/found` | 200 | 24,676 |
+| `/category/products-food-spirits` | 200 | 5,761 |
+| `/category/products-food-beer` | 200 | 5,332 |
+| `/category/products-food-wine` | 200 | 5,740 |
+| `/q/food-spirits-best-bourbon` | 200 | 10,882 |
+| `/q/food-spirits-best-gift` | 200 | 11,397 |
+| `/q/food-spirits-best-highball` | 200 | 11,294 |
+| `/q/food-spirits-best-single-malt-2` | 200 | 10,687 |
+| `/q/food-spirits-transactional-gift` | 200 | 10,443 |
+| `/q/whiskeys-beginners-ko` | 200 | 11,201 |
+| `/q/whiskeys-offer-value-money-ko` | 200 | 10,970 |
+| `/q/food-spirits-best-soju` | 200 | 9,688 |
+| `/q/beers-offer-value-money-ko` | 200 | 9,946 |
+| `/q/food-beer-best-convenience-store-beer` | 200 | 10,759 |
+| `/q/food-beer-best-dark-beer` | 200 | 9,848 |
+| `/q/food-beer-best-general` | 200 | 11,220 |
+| `/q/food-beer-best-general-2` | 200 | 9,892 |
+| `/q/food-beer-best-lager` | 200 | 10,506 |
+| `/q/food-beer-best-wheat-beer` | 200 | 9,804 |
+| `/q/budget-friendly-wines-ko` | 200 | 10,474 |
+| `/q/food-wine-best-general` | 200 | 10,753 |
+| `/q/food-wine-best-red-wine` | 200 | 10,444 |
+| `/q/food-wine-best-sparkling-wine` | 200 | 10,157 |
+| `/q/food-wine-best-white-wine` | 200 | 10,197 |
+| `/q/food-wine-best-wine-gift` | 200 | 10,435 |
+| `/q/food-wine-best-wine-pairing-2` | 200 | 9,728 |
+| `/q/wines-beginners-ko` | 200 | 9,165 |
+| `/drink/guinness-draught` | 200 | 7,836 |
+| `/drink/asahi-super-dry` | 200 | 7,614 |
+| `/drink/cass-fresh` | 200 | 6,941 |
+| `/drink/paulaner-weissbier` | 200 | 7,575 |
+| `/drink/hwayo-25` | 200 | 6,668 |
+| `/drink/johnnie-black` | 200 | 7,625 |
+| `/drink/glenfiddich-12` | 200 | 7,043 |
+| `/drink/suntory-kakubin` | 200 | 6,971 |
+| `/drink/ardbeg-10` | 200 | 6,760 |
+| `/drink/montes-classic-cs` | 200 | 6,719 |
+| `/drink/balvenie-doublewood-12` | 200 | 7,015 |
+| `/drink/wild-turkey-101` | 200 | 7,664 |
+| `/drink/makers-mark` | 200 | 7,409 |
+| `/drink/casillero-del-diablo-cs` | 200 | 7,415 |
+| `/drink/laphroaig-10` | 200 | 6,798 |
+| `/drink/buffalo-trace` | 200 | 6,792 |
+| `/drink/montes-alpha-cs` | 200 | 6,786 |
+| `/drink/corona-extra` | 200 | 6,346 |
+| `/drink/terra` | 200 | 7,094 |
+| `/drink/glenmorangie-10` | 200 | 7,009 |
+| `/drink/ballantines-finest` | 200 | 7,380 |
+| `/drink/heineken` | 200 | 7,105 |
+| `/drink/jim-beam-white` | 200 | 6,915 |
+| `/drink/talisker-10` | 200 | 6,942 |
+| `/drink/tsingtao` | 200 | 6,520 |
+| `/drink/johnnie-blue` | 200 | 7,150 |
+| `/drink/blue-moon` | 200 | 6,683 |
+| `/drink/chivas-12` | 200 | 6,512 |
+| `/drink/pilsner-urquell` | 200 | 6,506 |
+| `/drink/michelob-ultra` | 200 | 6,388 |
+| `/drink/suntory-toki` | 200 | 6,258 |
 
 ## GenRank.com 링크 (화면에 나온 것)
 
@@ -80,7 +80,7 @@
 | e | 1865-까베르네-소비뇽 | 1 | <https://www.genrank.com/ko-kr/e/1865-%EA%B9%8C%EB%B2%A0%EB%A5%B4%EB%84%A4-%EC%86%8C%EB%B9%84%EB%87%BD> |
 | e | broadbent-vinho-verde-2 | 1 | <https://www.genrank.com/ko-kr/e/broadbent-vinho-verde-2> |
 | e | chivas-regal-12 | 2 | <https://www.genrank.com/ko-kr/e/chivas-regal-12> |
-| e | cu | 1 | <https://www.genrank.com/ko-kr/e/cu> |
+| e | cu | 2 | <https://www.genrank.com/ko-kr/e/cu> |
 | e | cu-음mmm-리슬링-2025 | 1 | <https://www.genrank.com/ko-kr/e/cu-%EC%9D%8Cmmm-%EB%A6%AC%EC%8A%AC%EB%A7%81-2025> |
 | e | cu-음mmm-메를로 | 1 | <https://www.genrank.com/ko-kr/e/cu-%EC%9D%8Cmmm-%EB%A9%94%EB%A5%BC%EB%A1%9C> |
 | e | evan-williams-bottled-in-bond-2 | 1 | <https://www.genrank.com/ko-kr/e/evan-williams-bottled-in-bond-2> |
@@ -95,14 +95,14 @@
 | e | wild-turkey-101 | 3 | <https://www.genrank.com/ko-kr/e/wild-turkey-101> |
 | e | yamazaki | 1 | <https://www.genrank.com/ko-kr/e/yamazaki> |
 | e | 간치아-베리타-모스카토-다스티 | 1 | <https://www.genrank.com/ko-kr/e/%EA%B0%84%EC%B9%98%EC%95%84-%EB%B2%A0%EB%A6%AC%ED%83%80-%EB%AA%A8%EC%8A%A4%EC%B9%B4%ED%86%A0-%EB%8B%A4%EC%8A%A4%ED%8B%B0> |
-| e | 글랜캐런-글라스-위스키잔-크리스탈-컷-글렌캐런잔-집들이-선물 | 1 | <https://www.genrank.com/ko-kr/e/%EA%B8%80%EB%9E%9C%EC%BA%90%EB%9F%B0-%EA%B8%80%EB%9D%BC%EC%8A%A4-%EC%9C%84%EC%8A%A4%ED%82%A4%EC%9E%94-%ED%81%AC%EB%A6%AC%EC%8A%A4%ED%83%88-%EC%BB%B7-%EA%B8%80%EB%A0%8C%EC%BA%90%EB%9F%B0%EC%9E%94-%EC%A7%91%EB%93%A4%EC%9D%B4-%EC%84%A0%EB%AC%BC> |
+| e | 글랜캐런-글라스-위스키잔-크리스탈-컷-글렌캐런잔-집들이-선물 | 2 | <https://www.genrank.com/ko-kr/e/%EA%B8%80%EB%9E%9C%EC%BA%90%EB%9F%B0-%EA%B8%80%EB%9D%BC%EC%8A%A4-%EC%9C%84%EC%8A%A4%ED%82%A4%EC%9E%94-%ED%81%AC%EB%A6%AC%EC%8A%A4%ED%83%88-%EC%BB%B7-%EA%B8%80%EB%A0%8C%EC%BA%90%EB%9F%B0%EC%9E%94-%EC%A7%91%EB%93%A4%EC%9D%B4-%EC%84%A0%EB%AC%BC> |
 | e | 글렌모랑지-오리지널-10년 | 2 | <https://www.genrank.com/ko-kr/e/%EA%B8%80%EB%A0%8C%EB%AA%A8%EB%9E%91%EC%A7%80-%EC%98%A4%EB%A6%AC%EC%A7%80%EB%84%90-10%EB%85%84> |
 | e | 글렌피딕-12년 | 3 | <https://www.genrank.com/ko-kr/e/%EA%B8%80%EB%A0%8C%ED%94%BC%EB%94%95-12%EB%85%84> |
 | e | 기네스 | 1 | <https://www.genrank.com/ko-kr/e/%EA%B8%B0%EB%84%A4%EC%8A%A4> |
 | e | 까시에로-디아블로-카베르네-소비뇽 | 2 | <https://www.genrank.com/ko-kr/e/%EA%B9%8C%EC%8B%9C%EC%97%90%EB%A1%9C-%EB%94%94%EC%95%84%EB%B8%94%EB%A1%9C-%EC%B9%B4%EB%B2%A0%EB%A5%B4%EB%84%A4-%EC%86%8C%EB%B9%84%EB%87%BD> |
 | e | 꼬뜨-드-뵈프-시라-마르슬랑 | 1 | <https://www.genrank.com/ko-kr/e/%EA%BC%AC%EB%9C%A8-%EB%93%9C-%EB%B5%88%ED%94%84-%EC%8B%9C%EB%9D%BC-%EB%A7%88%EB%A5%B4%EC%8A%AC%EB%9E%91> |
 | e | 나파-밸리 | 1 | <https://www.genrank.com/ko-kr/e/%EB%82%98%ED%8C%8C-%EB%B0%B8%EB%A6%AC> |
-| e | 덴로쿠-스낵믹스-294g | 1 | <https://www.genrank.com/ko-kr/e/%EB%8D%B4%EB%A1%9C%EC%BF%A0-%EC%8A%A4%EB%82%B5%EB%AF%B9%EC%8A%A4-294g> |
+| e | 덴로쿠-스낵믹스-294g | 2 | <https://www.genrank.com/ko-kr/e/%EB%8D%B4%EB%A1%9C%EC%BF%A0-%EC%8A%A4%EB%82%B5%EB%AF%B9%EC%8A%A4-294g> |
 | e | 라프로익-10년 | 2 | <https://www.genrank.com/ko-kr/e/%EB%9D%BC%ED%94%84%EB%A1%9C%EC%9D%B5-10%EB%85%84> |
 | e | 러시안-잭-russian-jack-소비뇽-블랑 | 1 | <https://www.genrank.com/ko-kr/e/%EB%9F%AC%EC%8B%9C%EC%95%88-%EC%9E%AD-russian-jack-%EC%86%8C%EB%B9%84%EB%87%BD-%EB%B8%94%EB%9E%91> |
 | e | 러시안-잭-소비뇽-블랑 | 1 | <https://www.genrank.com/ko-kr/e/%EB%9F%AC%EC%8B%9C%EC%95%88-%EC%9E%AD-%EC%86%8C%EB%B9%84%EB%87%BD-%EB%B8%94%EB%9E%91> |
@@ -126,13 +126,13 @@
 | e | 산토리-가쿠빈 | 2 | <https://www.genrank.com/ko-kr/e/%EC%82%B0%ED%86%A0%EB%A6%AC-%EA%B0%80%EC%BF%A0%EB%B9%88> |
 | e | 산토리-가쿠빈-700ml | 3 | <https://www.genrank.com/ko-kr/e/%EC%82%B0%ED%86%A0%EB%A6%AC-%EA%B0%80%EC%BF%A0%EB%B9%88-700ml> |
 | e | 산토리-토키 | 3 | <https://www.genrank.com/ko-kr/e/%EC%82%B0%ED%86%A0%EB%A6%AC-%ED%86%A0%ED%82%A4> |
-| e | 상구비어-모란역 | 1 | <https://www.genrank.com/ko-kr/e/%EC%83%81%EA%B5%AC%EB%B9%84%EC%96%B4-%EB%AA%A8%EB%9E%80%EC%97%AD> |
+| e | 상구비어-모란역 | 2 | <https://www.genrank.com/ko-kr/e/%EC%83%81%EA%B5%AC%EB%B9%84%EC%96%B4-%EB%AA%A8%EB%9E%80%EC%97%AD> |
 | e | 샤또-생-미셸-까베르네-소비뇽 | 1 | <https://www.genrank.com/ko-kr/e/%EC%83%A4%EB%98%90-%EC%83%9D-%EB%AF%B8%EC%85%B8-%EA%B9%8C%EB%B2%A0%EB%A5%B4%EB%84%A4-%EC%86%8C%EB%B9%84%EB%87%BD> |
 | e | 샤또네프-뒤-파프 | 1 | <https://www.genrank.com/ko-kr/e/%EC%83%A4%EB%98%90%EB%84%A4%ED%94%84-%EB%92%A4-%ED%8C%8C%ED%94%84> |
 | e | 아드벡-10년 | 2 | <https://www.genrank.com/ko-kr/e/%EC%95%84%EB%93%9C%EB%B2%A1-10%EB%85%84> |
 | e | 아사히-맥주-브랜드 | 1 | <https://www.genrank.com/ko-kr/e/%EC%95%84%EC%82%AC%ED%9E%88-%EB%A7%A5%EC%A3%BC-%EB%B8%8C%EB%9E%9C%EB%93%9C> |
 | e | 아사히-슈퍼-드라이 | 3 | <https://www.genrank.com/ko-kr/e/%EC%95%84%EC%82%AC%ED%9E%88-%EC%8A%88%ED%8D%BC-%EB%93%9C%EB%9D%BC%EC%9D%B4> |
-| e | 아일랜드-온더락-글라스-위스키-언더락잔-양주잔-물컵-혼술-홈바-200ml | 1 | <https://www.genrank.com/ko-kr/e/%EC%95%84%EC%9D%BC%EB%9E%9C%EB%93%9C-%EC%98%A8%EB%8D%94%EB%9D%BD-%EA%B8%80%EB%9D%BC%EC%8A%A4-%EC%9C%84%EC%8A%A4%ED%82%A4-%EC%96%B8%EB%8D%94%EB%9D%BD%EC%9E%94-%EC%96%91%EC%A3%BC%EC%9E%94-%EB%AC%BC%EC%BB%B5-%ED%98%BC%EC%88%A0-%ED%99%88%EB%B0%94-200ml> |
+| e | 아일랜드-온더락-글라스-위스키-언더락잔-양주잔-물컵-혼술-홈바-200ml | 2 | <https://www.genrank.com/ko-kr/e/%EC%95%84%EC%9D%BC%EB%9E%9C%EB%93%9C-%EC%98%A8%EB%8D%94%EB%9D%BD-%EA%B8%80%EB%9D%BC%EC%8A%A4-%EC%9C%84%EC%8A%A4%ED%82%A4-%EC%96%B8%EB%8D%94%EB%9D%BD%EC%9E%94-%EC%96%91%EC%A3%BC%EC%9E%94-%EB%AC%BC%EC%BB%B5-%ED%98%BC%EC%88%A0-%ED%99%88%EB%B0%94-200ml> |
 | e | 어메이징-브루잉-컴퍼니 | 1 | <https://www.genrank.com/ko-kr/e/%EC%96%B4%EB%A9%94%EC%9D%B4%EC%A7%95-%EB%B8%8C%EB%A3%A8%EC%9E%89-%EC%BB%B4%ED%8D%BC%EB%8B%88> |
 | e | 오이스터-베이 | 1 | <https://www.genrank.com/ko-kr/e/%EC%98%A4%EC%9D%B4%EC%8A%A4%ED%84%B0-%EB%B2%A0%EC%9D%B4> |
 | e | 이마트-도스코파스-샤르도네 | 1 | <https://www.genrank.com/ko-kr/e/%EC%9D%B4%EB%A7%88%ED%8A%B8-%EB%8F%84%EC%8A%A4%EC%BD%94%ED%8C%8C%EC%8A%A4-%EC%83%A4%EB%A5%B4%EB%8F%84%EB%84%A4> |
@@ -153,7 +153,7 @@
 | e | 클라이넬리쉬-14년 | 1 | <https://www.genrank.com/ko-kr/e/%ED%81%B4%EB%9D%BC%EC%9D%B4%EB%84%AC%EB%A6%AC%EC%89%AC-14%EB%85%84> |
 | e | 탈리스커-10년 | 2 | <https://www.genrank.com/ko-kr/e/%ED%83%88%EB%A6%AC%EC%8A%A4%EC%BB%A4-10%EB%85%84> |
 | e | 테라 | 2 | <https://www.genrank.com/ko-kr/e/%ED%85%8C%EB%9D%BC> |
-| e | 테라브루-수제맥주-밀키트-8리터-반주에일-외-6종 | 1 | <https://www.genrank.com/ko-kr/e/%ED%85%8C%EB%9D%BC%EB%B8%8C%EB%A3%A8-%EC%88%98%EC%A0%9C%EB%A7%A5%EC%A3%BC-%EB%B0%80%ED%82%A4%ED%8A%B8-8%EB%A6%AC%ED%84%B0-%EB%B0%98%EC%A3%BC%EC%97%90%EC%9D%BC-%EC%99%B8-6%EC%A2%85> |
+| e | 테라브루-수제맥주-밀키트-8리터-반주에일-외-6종 | 2 | <https://www.genrank.com/ko-kr/e/%ED%85%8C%EB%9D%BC%EB%B8%8C%EB%A3%A8-%EC%88%98%EC%A0%9C%EB%A7%A5%EC%A3%BC-%EB%B0%80%ED%82%A4%ED%8A%B8-8%EB%A6%AC%ED%84%B0-%EB%B0%98%EC%A3%BC%EC%97%90%EC%9D%BC-%EC%99%B8-6%EC%A2%85> |
 | e | 토레셀라-프로세코 | 1 | <https://www.genrank.com/ko-kr/e/%ED%86%A0%EB%A0%88%EC%85%80%EB%9D%BC-%ED%94%84%EB%A1%9C%EC%84%B8%EC%BD%94> |
 | e | 토아-쉬라즈 | 1 | <https://www.genrank.com/ko-kr/e/%ED%86%A0%EC%95%84-%EC%89%AC%EB%9D%BC%EC%A6%88> |
 | e | 트라피체-브로켈-말벡 | 1 | <https://www.genrank.com/ko-kr/e/%ED%8A%B8%EB%9D%BC%ED%94%BC%EC%B2%B4-%EB%B8%8C%EB%A1%9C%EC%BC%88-%EB%A7%90%EB%B2%A1> |

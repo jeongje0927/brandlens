@@ -315,6 +315,21 @@ def _build_snapshot_state(snap_only: bool = False, week: dict | None = None):
     stats["unanimous_q"] = len(unanimous)
     stats["unanimous_slugs"] = unanimous
 
+    # 6곳 중 5곳 이상이 같은 술을 1위로 꼽은 질문 (1위 엔티티가 있는 답만 셈)
+    agree5 = []
+    for q in alcohol_qs:
+        names = [re.sub(r"\s+", "", m["top_name"]) for m in q["models"] if m["top_name"]]
+        cnt: dict[str, int] = {}
+        for nm in names:
+            cnt[nm] = cnt.get(nm, 0) + 1
+        if names and max(cnt.values()) >= 5:
+            agree5.append(q["slug"])
+    stats["agree5_q"] = len(agree5)
+    stats["agree5_slugs"] = agree5
+
+    # 1위 엔티티가 있는 답의 수 (23 × 6 = 138편 가운데)
+    stats["n_answers_with_top1"] = sum(1 for q in alcohol_qs for m in q["models"] if m.get("top_name"))
+
     # 모델별 '1위'가 몇 종류였나 (평균)
     spreads = []
     for q in alcohol_qs:
@@ -497,6 +512,105 @@ def one_glass_stats(st=None):
     over08 = [r for r in rows if round(r["bac1"], 3) >= 0.08]
     return {"n": len(rows), "kinds": kinds, "over03": over03, "over08": over08,
             "over03_n": len(over03), "over08_n": len(over08)}
+
+
+def _lead_quote(text: str, limit: int = 170) -> str:
+    """답변 원문의 첫 문장(제목·링크 표시를 걷어 낸 것) — 반전 문구 인용용."""
+    t = text or ""
+    t = re.sub(r"\[([^\]]{0,40})\]\([^)]*\)", r"\1", t)
+    t = t.replace("**", "").replace("#", " ").replace("|", " ")
+    lines = [re.sub(r"\s+", " ", ln).strip() for ln in t.splitlines()]
+    lines = [ln for ln in lines if ln and not re.match(r"^[\[\]\d\s\-–—•*.]*$", ln)]
+    s = lines[0] if lines else ""
+    s = re.sub(r"\s+", " ", s).strip()
+    if len(s) > limit:
+        s = s[: limit - 1].rstrip() + "…"
+    return s
+
+
+def six_glass(q):
+    """질문 하나 — AI 6곳이 각자 1위로 꼽은 술을 그 종류의 ‘한 잔’씩 따라서.
+
+    각 잔의 높이 = 그 모델이 1위로 꼽은 술 한 잔의 최대 혈중알코올(70kg 남성 Widmark).
+    GenRank.com 응답의 6개 1위(모델·술·도수)가 잔마다의 값과 합계를 직접 정한다.
+    """
+    rows = []
+    raw_total = 0.0
+    for m in q["models"]:
+        did = m.get("drink_id")
+        d = DRINK_BY_ID.get(did) if did else None
+        glass = None
+        if d:
+            grams = d["serving_ml"] * (d["abv"] / 100.0) * ETHANOL_DENSITY
+            raw_total += grams
+            b1 = bac_from_grams(grams)
+            glass = {
+                "drink_id": did, "name": d["name"], "abv": d["abv"], "kind": d["kind"],
+                "serving_ml": d["serving_ml"], "grams": round(grams, 2), "bac1": b1,
+                "over03": round(b1, 3) >= THRESHOLD_STOP,
+            }
+        rows.append({
+            "model_id": m.get("model_id"), "model_name": m.get("model_name"),
+            "top_name": m.get("top_name"), "top_slug": m.get("top_slug"),
+            "quote": m.get("quote") or "", "glass": glass,
+        })
+    known = [r for r in rows if r.get("glass")]
+    total_grams = raw_total
+    total_bac = bac_from_grams(total_grams)
+    return {
+        "rows": rows, "known": len(known), "total": len(rows),
+        "total_grams": round(total_grams, 2), "total_bac": total_bac,
+        "over03": sum(1 for r in known if r["glass"]["over03"]),
+        "over08": sum(1 for r in known if round(r["glass"]["bac1"], 3) >= THRESHOLD_REVOKE),
+        "hours_to_03": max(0.0, (total_bac - THRESHOLD_STOP) / ELIMINATION_PER_HOUR) if total_bac > 0 else 0.0,
+        "hours_to_zero": total_bac / ELIMINATION_PER_HOUR if total_bac > 0 else 0.0,
+    }
+
+
+def six_glass_summary(st=None):
+    """질문 23개 전체 — ‘6곳 1위를 한 잔씩’의 합계가 기준선을 넘는 질문 수."""
+    st = st or state()
+    rows = []
+    for q in st["questions"]:
+        g = six_glass(q)
+        rows.append({"slug": q["slug"], "text": q["text"], "kind": q["kind"], **{k: g[k] for k in (
+            "known", "total", "total_grams", "total_bac", "over03", "over08", "hours_to_03", "hours_to_zero")}})
+    known_rows = [r for r in rows if r["known"] > 0]
+    ge08 = [r for r in rows if r["total_bac"] >= THRESHOLD_REVOKE]
+    ge03 = [r for r in rows if r["total_bac"] >= THRESHOLD_STOP]
+    full = [r for r in rows if r["known"] >= 5]
+    return {
+        "rows": rows, "n": len(rows), "n_known": len(known_rows),
+        "ge08": ge08, "ge03": ge03, "full": full,
+        "n_ge08": len(ge08), "n_ge03": len(ge03), "n_full": len(full),
+        "max": max(rows, key=lambda r: r["total_bac"]) if rows else None,
+        "top1_known": sum(r["known"] for r in rows),
+        "top1_over03": sum(r["over03"] for r in rows),
+    }
+
+
+def non_drink_top1(st=None):
+    """AI 6곳의 1위 엔티티 가운데 마시는 술이 아닌 것 — 질문·모델·엔티티·첫 문장."""
+    from glass_data import NON_DRINK_TOP1
+    st = st or state()
+    out = []
+    n_top1 = 0
+    for q in st["questions"]:
+        for m in q["models"]:
+            nm = m.get("top_name")
+            if not nm or m.get("top_rank") != 1:
+                continue
+            n_top1 += 1
+            info = NON_DRINK_TOP1.get(nm)
+            if not info:
+                continue
+            out.append({
+                "slug": q["slug"], "question": q["text"], "kind": q["kind"],
+                "model_id": m["model_id"], "model": m["model_name"],
+                "name": nm, "what": info["what"], "top_slug": m.get("top_slug"),
+                "quote": _lead_quote(m.get("text") or ""),
+            })
+    return {"items": out, "n": len(out), "n_top1": n_top1}
 
 
 def top1_abv_stats():

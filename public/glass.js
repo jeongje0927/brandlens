@@ -79,6 +79,10 @@
     for (var i = 0; i < picks.length; i++) {
       picks[i].classList.toggle("is-on", picks[i].getAttribute("data-drink") === drinkSel.value);
     }
+    var mgs = document.querySelectorAll("#sixGlasses .mg-btn[data-drink]");
+    for (var k = 0; k < mgs.length; k++) {
+      mgs[k].classList.toggle("is-on", mgs[k].getAttribute("data-drink") === drinkSel.value);
+    }
     window.__lastCalc = c;
     return c;
   }
@@ -141,6 +145,113 @@
     if (sixSum && q.six && q.six.known) {
       sixSum.innerHTML = "AI 6곳의 1위를 한 잔씩 다 마시면 <b>" + (Math.round(q.six.total_bac * 1000) / 1000).toFixed(3) + "%</b> — 70kg 남성이 같은 시각에 다 마셨을 때(추정) · 순수 알코올 <b>" + q.six.total_grams + "g</b> · 도수 표기가 있는 " + q.six.known + "/" + q.six.total_models + "곳의 1위 × 제품 도수. <a href=\"/how\">계산식 →</a>";
     }
+    renderSix(q);
+  }
+
+
+  /* ---- 여섯 잔: AI 6곳의 1위를 한 잔씩 ---- */
+  function eulreul(word) {
+    var t = String(word || "");
+    if (!t) return "를";
+    var ch = t.charAt(t.length - 1);
+    var c = ch.charCodeAt(0);
+    if (c >= 0xAC00 && c <= 0xD7A3 && ((c - 0xAC00) % 28) !== 0) return "을";
+    return "를";
+  }
+  function mgSvg(bac, uid) {
+    var TOP = 20, BOTTOM = 130, USABLE = BOTTOM - TOP, SMAX = 0.10;
+    var y03 = BOTTOM - (T_STOP / SMAX) * USABLE;
+    var y08 = BOTTOM - (T_REVOKE / SMAX) * USABLE;
+    var body = "M26 14 L74 14 L68 126 Q67.5 133 60 133 L40 133 Q32.5 133 32 126 Z";
+    var lines = '<line x1="2" y1="' + y08.toFixed(1) + '" x2="98" y2="' + y08.toFixed(1) + '" stroke="#8E1F12" stroke-width="1.6" stroke-dasharray="5 4"/>' +
+                '<line x1="2" y1="' + y03.toFixed(1) + '" x2="98" y2="' + y03.toFixed(1) + '" stroke="#8E1F12" stroke-width="1.6" stroke-dasharray="5 4"/>';
+    if (bac == null) {
+      return '<svg class="mglass is-empty" viewBox="0 0 100 150" role="img" aria-label="도수 미등록 — 잔을 채우지 못함">' + lines +
+             '<path d="' + body + '" fill="#FBF8F0" stroke="#1C1A17" stroke-width="2.4"/></svg>';
+    }
+    var h = Math.max(0, Math.min(1, bac / SMAX)) * USABLE, y = BOTTOM - h;
+    return '<svg class="mglass" viewBox="0 0 100 150" role="img" aria-label="한 잔 최대 ' + bac.toFixed(3) + '퍼센트">' +
+           '<defs><clipPath id="mgc' + uid + '"><path d="' + body + '"/></clipPath></defs>' +
+           '<path d="' + body + '" fill="#FBF8F0" stroke="#1C1A17" stroke-width="2.4"/>' +
+           '<g clip-path="url(#mgc' + uid + ')"><rect x="20" y="' + y.toFixed(1) + '" width="60" height="' + h.toFixed(1) + '" fill="#C8862A"/>' +
+           '<rect x="20" y="' + y.toFixed(1) + '" width="60" height="2.6" fill="#E3A64B"/></g>' + lines +
+           '<path d="' + body + '" fill="none" stroke="#1C1A17" stroke-width="2.4"/></svg>';
+  }
+  function renderSix(q) {
+    var el = document.getElementById("sixGlasses");
+    if (!el || !q) return;
+    var html = "", over03 = 0, known = 0, grams = 0, lo = null, hi = null;
+    for (var i = 0; i < q.models.length; i++) {
+      var m = q.models[i];
+      var d = m.drink_id ? DATA.drinks[m.drink_id] : null;
+      var model = esc(m.model_name), nm = esc(m.top_name || "—");
+      if (d) {
+        var g = d.serving_ml * (d.abv / 100) * DENSITY;
+        var b = (g / (70 * 1000 * R.m)) * 100;
+        var b3 = Math.round(b * 1000) / 1000;
+        known++; grams += g;
+        if (b3 >= T_STOP) over03++;
+        lo = (lo == null) ? b : Math.min(lo, b);
+        hi = (hi == null) ? b : Math.max(hi, b);
+        var on = (m.drink_id === drinkSel.value) ? " is-on" : "";
+        var label = m.model_name + " 1위 " + (m.top_name || "—") + " " + d.abv + "% 한 잔 " + b3.toFixed(3) + "% — 이 술로 내 잔 채우기";
+        html += '<li class="mg" data-model="' + esc(m.model_id) + '">' +
+                '<button type="button" class="mg-btn' + on + '" data-drink="' + esc(m.drink_id) + '" aria-label="' + esc(label) + '">' +
+                '<span class="mg-model">' + model + '</span>' + mgSvg(b, String(i)) +
+                '<span class="mg-drink">' + nm + '</span>' +
+                '<span class="mg-abv">' + d.abv + '% · ' + d.serving_ml + 'mL</span>' +
+                '<span class="mg-bac">' + b3.toFixed(3) + '%</span>' +
+                (b3 >= T_STOP ? '<span class="mg-chip is-over">0.03% 이상</span>' : '<span class="mg-chip">0.03% 미만</span>') +
+                '</button></li>';
+      } else {
+        var label2 = m.model_name + " 1위 " + (m.top_name || "—") + " — 도수 미등록";
+        html += '<li class="mg" data-model="' + esc(m.model_id) + '">' +
+                '<div class="mg-btn mg-btn-static" aria-label="' + esc(label2) + '">' +
+                '<span class="mg-model">' + model + '</span>' + mgSvg(null, String(i)) +
+                '<span class="mg-drink">' + nm + '</span>' +
+                '<span class="mg-abv mg-abv-none">도수 미등록</span>' +
+                '<span class="mg-bac mg-bac-none">—</span></div></li>';
+      }
+    }
+    el.innerHTML = html;
+    var tb = known ? (grams / (70 * 1000 * R.m)) * 100 : 0;
+    var sumEl = document.getElementById("sixGlassesSum");
+    if (sumEl) {
+      if (!known) {
+        sumEl.textContent = "이 질문은 1위로 꼽힌 술의 도수를 확인할 수 없어 잔을 채우지 못했습니다.";
+      } else {
+        var extra = known === q.models.length ? "" : " (도수 표기가 있는 " + known + "/" + q.models.length + "곳만 더한 값)";
+        var h03 = tb > T_STOP ? (tb - T_STOP) / ELIM : 0, h0 = tb / ELIM;
+        sumEl.innerHTML = "6곳 중 <b>" + over03 + "곳</b>의 한 잔이 이미 0.03% 이상 · 6곳의 1위를 한 잔씩 다 따르면 <b>" + tb.toFixed(3) + "%</b>" + extra +
+          " · 0.03% 아래로 <b>" + fmtHours(h03) + "</b> 뒤 · 0까지 " + fmtHours(h0) + " 뒤";
+      }
+    }
+    var flipEl = document.getElementById("sixGlassesFlip");
+    if (flipEl) {
+      var flip = "";
+      if (known) {
+        var suffix = known === q.models.length ? "" : " (도수 표기가 있는 " + known + "/" + q.models.length + "곳 기준)";
+        if (over03 >= 3) flip = "한 잔만으로 0.03% 이상인 1위가 " + over03 + "곳 — 한 잔이 이미 면허정지 기준입니다" + suffix + ".";
+        else if (over03 === 0 && tb >= T_REVOKE) flip = "한 잔은 모두 0.03% 아래(" + lo.toFixed(3) + "~" + hi.toFixed(3) + "%)지만, 6곳의 1위를 한 잔씩 다 따르면 " + tb.toFixed(3) + "% — 면허취소 기준(0.08%) 이상" + suffix + ".";
+        else flip = "한 잔은 " + lo.toFixed(3) + "~" + hi.toFixed(3) + "% · 6곳의 1위를 한 잔씩 다 따르면 " + tb.toFixed(3) + "%" + suffix + ".";
+      }
+      flipEl.textContent = flip;
+    }
+    var noteEl = document.getElementById("qbarNote");
+    if (noteEl) {
+      var counts = {}, disp = {}, best = null, bn = 0;
+      for (var k = 0; k < q.models.length; k++) {
+        var mm = q.models[k];
+        var dm = (mm.drink_id && DATA.drinks[mm.drink_id]) ? DATA.drinks[mm.drink_id] : null;
+        var key = dm ? ("d:" + mm.drink_id) : (mm.top_name ? ("n:" + String(mm.top_name).replace(/\s+/g, "")) : null);
+        if (!key) continue;
+        counts[key] = (counts[key] || 0) + 1;
+        if (counts[key] === 1) disp[key] = dm ? dm.name : mm.top_name;
+        if (counts[key] > bn) { bn = counts[key]; best = disp[key]; }
+      }
+      var ag = bn >= 2 ? ("6곳 중 " + bn + "곳이 " + best + eulreul(best) + " 1위로 꼽았습니다.") : "6곳의 1위가 모두 갈렸습니다.";
+      noteEl.textContent = ag + " 질문을 바꾸면 여섯 잔과 아래 ‘내 잔’이 함께 바뀝니다.";
+    }
   }
 
   /* ---- 입력 이벤트 ---- */
@@ -185,6 +296,16 @@
       });
       syncUrl(); render();
     });
+  });
+  var sixGlasses = document.getElementById("sixGlasses");
+  if (sixGlasses) sixGlasses.addEventListener("click", function (ev) {
+    var b = ev.target.closest ? ev.target.closest(".mg-btn[data-drink]") : null;
+    if (!b) return;
+    drinkSel.value = b.getAttribute("data-drink");
+    if (drinkSel.selectedIndex < 0) return;
+    syncUrl(); render();
+    var bench = document.getElementById("calc");
+    if (bench && window.innerWidth < 900) bench.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   if (sixList) sixList.addEventListener("click", function (ev) {
     var b = ev.target.closest ? ev.target.closest(".pick-name[data-drink]") : null;

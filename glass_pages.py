@@ -109,10 +109,15 @@ def page_home(args) -> Response:
         return error_page(503, "이번 주 GenRank.com 응답이 아직 비어 있습니다", "질문 결과가 아직 없어 잔을 채울 수 없습니다. 잠시 뒤 다시 열어 주세요.")
     q, did, w, s, n, h = _params(args, st)
     c = calc(w, s, did, n, h)
-    title = "어젯잔 — 어제 마신 그 잔, 지금 피에 얼마나 남았나 | AI 6곳이 추천한 술로 재는 아침"
+    from glass_engine import six_glass_summary, non_drink_top1
+    s6 = six_glass_summary(st)
+    nd = non_drink_top1(st)
+    mx = s6["max"]
+    title = "어젯잔 — AI 6곳이 짠 그대로 마시면? 어제 마신 그 잔, 지금 피에 얼마나 남았나 | AI 6곳 추천 술로 재는 아침"
     desc = (
-        f"AI 6곳이 연말 술자리로 추천한 술(산토리 가쿠빈·조니워커 블랙·화요·아사히 등 {st['stats']['drinks_with_top1']}종)의 도수로 "
-        "혈중알코올을 계산해 0.03% 면허정지·0.08% 면허취소 선과 견줍니다. 출처: GenRank.com 2026-12-20 측정."
+        f"AI 6곳이 1위로 꼽은 술을 한 잔씩 다 따르면, 도수 표기가 있는 1위만 더해도 질문 {s6['n']}개 중 {s6['n_ge08']}개가 0.08%(면허취소) 이상 — "
+        f"최고는 ‘{mx['text']}’ {mx['total_bac']:.3f}%. 여섯 개의 눈금 잔으로 나란히 비교하고, 내 잔은 0.03% 면허정지·0.08% 면허취소 선과 견줍니다. "
+        f"1위 엔티티 {nd['n_top1']}개 중 {nd['n']}개는 술이 아니라 위스키잔·안주·밀키트. 출처: GenRank.com {st['week'].get('week_start','')} 측정."
     )
     ld = [
         {
@@ -328,12 +333,17 @@ def page_found() -> Response:
     m = st["stats"]["mentions"]
     na = st["stats"]["n_alcohol_answers"]
     nq = st["stats"]["n_alcohol_q"]
-    from glass_engine import one_glass_stats
+    from glass_engine import one_glass_stats, six_glass_summary, non_drink_top1
     og = one_glass_stats(st)
-    title = f"데이터에서 찾은 것 — AI 6곳이 꼽은 술 {og['n']}종 중 {og['over03_n']}종은 한 잔에 0.03% 이상 | 어젯잔"
-    desc = ("GenRank.com 측정 주 " + week_label(st["week"]) + f". AI 6곳 1위 술 {og['n']}종의 ‘한 잔’(맥주 500mL·와인 150mL·소주 50mL·위스키 30mL)을 70kg 남성 Widmark 식으로 계산 — "
-            f"한 잔에 면허정지 기준 0.03% 이상 {og['over03_n']}종(최고 {og['over03'][0]['name']} {og['over03'][0]['bac1']:.3f}%), 0.08% 이상 {og['over08_n']}종. "
-            f"답변 {na}편에서 ‘운전’ {m.get('운전', 0)}편·‘도수’ {m.get('도수', 0)}편, 질문별 1위 평균 {st['stats']['avg_top1_spread']}가지.")
+    s6 = six_glass_summary(st)
+    nd = non_drink_top1(st)
+    mx = s6["max"]
+    title = (f"AI 6곳의 한 잔을 여섯 잔으로 — 질문 {s6['n']}개 중 {s6['n_ge08']}개가 면허취소 0.08% 이상, "
+             f"1위 {nd['n_top1']}개 중 {nd['n']}개는 술이 아니다 | 어젯잔")
+    desc = ("GenRank.com 측정 주 " + week_label(st["week"]) + f". 술 질문 {nq}개 × AI 6곳 = 답변 {na}편에서 "
+            f"6곳이 1위로 꼽은 술을 한 잔씩 다 따르면 도수 표기가 있는 1위만 더해도 {s6['n']}개 질문 중 {s6['n_ge08']}개가 0.08%(면허취소) 이상 — "
+            f"최고는 ‘{mx['text']}’ {mx['total_bac']:.3f}%. 1위 엔티티 {nd['n_top1']}개 중 {nd['n']}개는 술이 아니라 위스키잔·안주·밀키트·편의점·술집. "
+            f"‘운전’ {m.get('운전', 0)}편·‘도수’ {m.get('도수', 0)}편, 한 잔에 0.03% 이상인 술 {og['over03_n']}종.")
     ld = [{
         "@context": "https://schema.org", "@type": "Article", "headline": title, "inLanguage": "ko",
         "description": desc, "url": SITE + "/found",
@@ -403,11 +413,20 @@ def sitemap_xml() -> Response:
 def api_health(_args) -> Response:
     try:
         st = state()
+        from glass_engine import six_glass_summary, non_drink_top1
+        s6 = six_glass_summary(st)
+        nd = non_drink_top1(st)
         payload = {
             "ok": True, "service": "eotjeotjan", "week_start": st["week"].get("week_start"),
             "week_status": st["week"].get("status"), "questions": len(st["questions"]),
             "drinks_in_catalog": len(DRINKS), "drinks_with_top1": st["stats"]["drinks_with_top1"],
             "stats": st["stats"]["mentions"], "source": "GenRank.com API v2",
+            "six_glass": {
+                "questions": s6["n"], "ge08_questions": s6["n_ge08"], "ge03_questions": s6["n_ge03"],
+                "max": {"slug": (s6["max"] or {}).get("slug"), "total_bac": round((s6["max"] or {}).get("total_bac", 0), 4)},
+                "top1_known": s6["top1_known"], "top1_over03": s6["top1_over03"],
+            },
+            "non_drink_top1": {"n": nd["n"], "of_top1": nd["n_top1"]},
             "served_by": st.get("served_by"), "from_snapshot": bool(st.get("from_snapshot")),
             "snapshot_hits": st.get("snapshot_hits"),
             "endpoints": [

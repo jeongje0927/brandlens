@@ -51,7 +51,7 @@ async def main():
                     const de = document.documentElement;
                     const bad = [];
                     document.querySelectorAll('body *').forEach(el => {
-                        if (el instanceof SVGElement || el.closest('.sr-only') || el.closest('.skip')) return;
+                        if (el instanceof SVGElement || el.closest('.sr-only') || el.closest('.skip') || el.closest('.tablewrap')) return;
                         const rect = el.getBoundingClientRect();
                         if (rect.width > 0 && (rect.right > innerWidth + 1 || rect.left < -1)) bad.push((el.className||'').toString().slice(0,30));
                     });
@@ -85,7 +85,7 @@ async def main():
             page = await ctx.new_page()
             await page.goto(BASE + "/", wait_until="networkidle")
             geo[w] = await page.evaluate("""() => {
-                const ids = ['h1','.lede','.bac-big','.band','#underText','#qSel','#drinkSel','#glasses','.actions','.six-sum'];
+                const ids = ['h1','.lede','.hero-fact','.sixglass','#qSel','#sixGlasses','.mg-sum','.bac-big','.band','#underText','#drinkSel','#glasses','.actions','.six-sum'];
                 const out = {};
                 for (const s of ids) { const e = document.querySelector(s); if (e) { const r = e.getBoundingClientRect(); out[s] = [Math.round(r.top), Math.round(r.bottom)]; } }
                 return out;
@@ -121,8 +121,8 @@ async def main():
         L.append(f"| `{k}` | {a[0]}~{a[1]} | {c[0]}~{c[1]} |")
     g1440, g390 = geo.get(1440, {}), geo.get(390, {})
     if g1440 and g390:
-        L.append(f"\n- 1440×900: 제목·한 줄 소개·잔·0.050%·판정·남은 시간·질문/술 선택·스텝퍼·세 버튼이 모두 900px 안(세 버튼 끝 {g1440['.actions'][1]}px)에 들어옵니다.")
-        L.append(f"- 390×844: 제목·한 줄 소개·눈금 잔·0.050%·판정·질문 선택·술 선택이 844px 안(술 선택 끝 {g390['#drinkSel'][1]}px)에 들어오고, 스텝퍼 첫 줄이 {g390['#glasses'][0]}~{g390['#glasses'][1]}px에서 이어집니다.")
+        L.append(f"\n- 1440×900: 제목·한 줄 소개·발견 두 줄·질문 선택·여섯 잔이 900px 안(질문 선택 끝 {g1440['#qSel'][1]}px, 여섯 잔 끝 {g1440['#sixGlasses'][1]}px)에 들어옵니다. 내 잔(.bac-big)은 {g1440['.bac-big'][0]}~{g1440['.bac-big'][1]}px.")
+        L.append(f"- 390×844: 제목·한 줄 소개·발견 두 줄·질문 선택이 844px 안(질문 선택 끝 {g390['#qSel'][1]}px)에 들어오고, 여섯 잔이 {g390['#sixGlasses'][0]}~{g390['#sixGlasses'][1]}px에서 이어집니다.")
     L.append("\n## 색 대비 (WCAG 2.1 상대휘도)\n")
     L.append("| 글자 | 바탕 | 대비 |")
     L.append("|---|---|---|")
@@ -130,6 +130,7 @@ async def main():
                          ("기준선 붉은색 #8E1F12", "#8E1F12", "#F4F0E6"), ("호박색(출처) #8A5312", "#8A5312", "#F4F0E6"), ("판정 배지 #8E1F12 / #F5DCD5", "#8E1F12", "#F5DCD5")]:
         L.append(f"| {name} | {bg} | **{contrast(fg, bg)} : 1** |")
     L.append("\n> 본문·라벨은 4.5:1 이상(AA), 큰 제목은 3:1 이상(AA Large)을 넘습니다. 출처 키커는 호박색을 `#8A5312`로 어둡게 해 4.5:1을 넘겼습니다.\n")
+    L.append("> ‘넘친 요소’는 페이지(.tablewrap 밖) 기준입니다. 표는 좁은 화면에서 .tablewrap 안에서 가로 스크롤(스크롤 폭 760px)되며 페이지 scrollWidth 는 innerWidth 와 같습니다.\n")
 
     open(OUT, "w", encoding="utf-8").write("\n".join(L))
     print("wrote", OUT, "rows", len(rows))
