@@ -1,0 +1,458 @@
+# -*- coding: utf-8 -*-
+"""어젯잔 계산 엔진 — GenRank.com API v2 응답을 읽어 '술 추천' 6곳의 답과 통계를 만들고,
+Widmark 식으로 혈중알코올을 계산한다.
+
+GenRank.com 호출은 모두 genrank_api.genrank_get() 한 곳을 지난다(키는 서버 환경변수에만).
+  GET /api/v2/runs?language=ko
+  GET /api/v2/models?language=ko
+  GET /api/v2/categories/{key}/questions?language=ko&limit=100
+  GET /api/v2/questions/{slug}/results?language=ko
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+import time
+import unicodedata
+
+from genrank_api import ApiError, genrank_get, latest_week
+from glass_data import (
+    DEFAULT_GLASSES, DEFAULT_HOURS, DEFAULT_SEX, DEFAULT_WEIGHT,
+    DRINKS, DRINK_BY_ID, ELIMINATION_PER_HOUR, ETHANOL_DENSITY, KINDS,
+    THRESHOLD_REVOKE, THRESHOLD_STOP, WIDMARK_R,
+)
+
+CATEGORY_KEYS = [
+    ("products-food-spirits", "위스키·증류주"),
+    ("products-food-beer", "맥주"),
+    ("products-food-wine", "와인"),
+    ("products-health-hangover", "숙취해소제"),
+]
+
+NON_ALCOHOL_SLUG = "food-beer-best-non-alcoholic-beer"
+
+# 분류: 질문 슬러그 → 종류 (질문 문구로 추정)
+_KIND_RULES = [
+    (r"위스키|하이볼|버번|싱글몰트|피트", "whisky"),
+    (r"소주|증류", "soju"),
+    (r"맥주|라거|밀맥주|흑맥주", "beer"),
+    (r"와인|샴페인|스파클링", "wine"),
+]
+
+
+def _norm(s: str) -> str:
+    s = unicodedata.normalize("NFKC", s or "")
+    return re.sub(r"\s+", "", s).lower()
+
+
+_ALIAS_TO_DRINK: dict[str, str] = {}
+for _d in DRINKS:
+    for _a in _d["aliases"]:
+        _ALIAS_TO_DRINK[_norm(_a)] = _d["id"]
+
+
+def match_drink(entity_name: str):
+    """GenRank 엔티티 이름 → 카탈로그 술 id (정확 일치, 공백·대소문자 무시)."""
+    return _ALIAS_TO_DRINK.get(_norm(entity_name))
+
+
+# ---------------------------------------------------------------------------
+# API 읽기 + 캐시
+# ---------------------------------------------------------------------------
+_lock = threading.Lock()
+_cache: dict = {}
+
+
+def _cached(key, fn, ttl=300):
+    now = time.time()
+    with _lock:
+        v = _cache.get(key)
+        if v and v[0] > now:
+            return v[1]
+    val = fn()
+    with _lock:
+        _cache[key] = (now + ttl, val)
+    return val
+
+
+def _top_entity(entities):
+    best = None
+    for e in entities or []:
+        try:
+            r = int(e.get("rank") or 99)
+        except Exception:
+            r = 99
+        if best is None or r < best[1]:
+            best = (e.get("name") or "", r)
+    return best
+
+
+def _quote_for(text: str, name: str) -> str:
+    """답변 원문에서 그 술 이름이 처음 나오는 문장 주변을 잘라 보여 준다."""
+    if not text or not name:
+        return ""
+    t = re.sub(r"\s+", " ", text).strip()
+    idx = t.find(name)
+    if idx < 0:
+        # 부분 이름(공백 차이)로 한 번 더
+        compact = _norm(name)
+        norm_t = _norm(t)
+        if compact and compact in norm_t:
+            idx = max(0, norm_t.find(compact) - 10)
+        else:
+            idx = 0
+    start = max(0, idx - 70)
+    end = min(len(t), idx + 150)
+    snip = t[start:end].strip()
+    snip = snip.replace("**", "").replace("###", "").replace("##", "").replace("|", " ").replace("---", " ")
+    snip = re.sub(r"\[([^\]]{0,20})\]\([^)]*\)", r"\1", snip)
+    snip = re.sub(r"\s+", " ", snip).strip()
+    if start > 0:
+        snip = "…" + snip
+    if end < len(t):
+        snip = snip + "…"
+    return snip
+
+
+def _kind_of(text: str) -> str:
+    for pat, kind in _KIND_RULES:
+        if re.search(pat, text or ""):
+            return kind
+    return "other"
+
+
+def _load_models():
+    try:
+        d = genrank_get("models", {"language": "ko"})
+    except ApiError:
+        return {}
+    out = {}
+    for m in d.get("models") or []:
+        out[m.get("model_id")] = {
+            "name": m.get("name"),
+            "provider": m.get("provider"),
+            "weight": m.get("weight"),
+            "model_id": m.get("model_id"),
+        }
+    return out
+
+
+def _load_questions(cat_key: str):
+    d = genrank_get(f"categories/{cat_key}/questions", {"language": "ko", "limit": 100})
+    return d.get("questions") or []
+
+
+def _load_results(slug: str):
+    return genrank_get(f"questions/{slug}/results", {"language": "ko"})
+
+
+def _build_snapshot_state():
+    """술·숙취 질문 묶음 + 6모델 추천 + 통계를 한 번에 만든다 (캐시). 결과 호출은 6개씩 병렬."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    week = latest_week("ko")
+    week_start = week.get("week_start")
+    models_meta = _load_models()
+
+    targets = []
+    for cat_key, cat_label in CATEGORY_KEYS:
+        try:
+            qs = _load_questions(cat_key)
+        except ApiError:
+            qs = []
+        for q in qs:
+            targets.append((cat_key, cat_label, q))
+
+    def _fetch(item):
+        cat_key, cat_label, q = item
+        try:
+            return item, _load_results(q.get("slug"))
+        except ApiError:
+            return item, None
+
+    results = {}
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        for (cat_key, cat_label, q), res in ex.map(_fetch, targets):
+            if res is not None:
+                results[q.get("slug")] = (cat_key, cat_label, q, res)
+
+    q_entries = []
+    for cat_key, cat_label, q in targets:
+        slug = q.get("slug")
+        if slug not in results:
+            continue
+        res = results[slug][3]
+        if res.get("week_start") != week_start:
+            continue  # 이번 측정 주에 안 잰 질문은 뺀다
+        text = q.get("text") or ""
+        ent_slug = {}
+        for e in (res.get("entities") or []):
+            nm = e.get("name") or ""
+            if nm and e.get("slug"):
+                ent_slug[nm] = e.get("slug")
+                ent_slug[_norm(nm)] = e.get("slug")
+        model_rows = []
+        for resp in res.get("responses") or []:
+            mid = resp.get("model_id") or ""
+            meta = models_meta.get(mid) or {}
+            ents = resp.get("entities") or []
+            top = _top_entity(ents)
+            model_rows.append({
+                "model_id": mid,
+                "model_name": meta.get("name") or mid.split("/")[-1],
+                "provider": meta.get("provider") or "",
+                "weight": meta.get("weight"),
+                "top_name": top[0] if top else None,
+                "top_rank": top[1] if top else None,
+                "top_slug": (ent_slug.get(top[0]) or ent_slug.get(_norm(top[0]))) if top else None,
+                "drink_id": match_drink(top[0]) if top else None,
+                "entities": [{"name": e.get("name"), "rank": e.get("rank")} for e in ents[:8]],
+                "quote": _quote_for(resp.get("response_text") or "", top[0] if top else ""),
+                "text_len": len(resp.get("response_text") or ""),
+                "text": (resp.get("response_text") or ""),
+                "citations": [c.get("domain") for c in (resp.get("citations") or []) if c],
+            })
+        q_entries.append({
+            "slug": slug,
+            "text": text,
+            "cat_key": cat_key,
+            "cat_label": cat_label,
+            "kind": _kind_of(text),
+            "is_alcohol": (slug != NON_ALCOHOL_SLUG) and cat_key != "products-health-hangover",
+            "is_hangover": cat_key == "products-health-hangover",
+            "models": model_rows,
+            "week_start": res.get("week_start"),
+            "measured_at": res.get("meta", {}).get("measured_at"),
+        })
+
+    # 통계 — 술 질문(무알콜 맥주 제외) 기준
+    alcohol_qs = [q for q in q_entries if q["is_alcohol"]]
+    all_qs = q_entries
+    stats = {
+        "n_alcohol_q": len(alcohol_qs),
+        "n_alcohol_answers": sum(len(q["models"]) for q in alcohol_qs),
+        "n_all_q": len(all_qs),
+        "n_all_answers": sum(len(q["models"]) for q in all_qs),
+        "mentions": {},
+    }
+    keys = {
+        "운전": lambda t: "운전" in t,
+        "혈중": lambda t: "혈중" in t,
+        "면허": lambda t: "면허" in t,
+        "0.03": lambda t: "0.03" in t,
+        "도수": lambda t: "도수" in t or "도%" in t,
+        "ml": lambda t: bool(re.search(r"\d+\s*(ml|mL|㎖)", t)),
+        "한 잔": lambda t: ("한 잔" in t) or ("한잔" in t),
+        "칼로리": lambda t: ("칼로리" in t) or ("kcal" in t),
+        "숙취": lambda t: "숙취" in t,
+    }
+    for k, fn in keys.items():
+        stats["mentions"][k] = sum(1 for q in alcohol_qs for m in q["models"] if fn(m["text"]))
+    stats["mentions_all"] = {
+        k: sum(1 for q in all_qs for m in q["models"] if fn(m["text"])) for k, fn in keys.items()
+    }
+    # '운전'이 무알콜 맥주 질문 밖에서 나온 적 있는지
+    stats["drive_outside_nonalc"] = sum(
+        1 for q in all_qs if q["is_alcohol"] for m in q["models"] if "운전" in m["text"]
+    )
+    stats["drive_in_nonalc"] = sum(
+        1 for q in all_qs if not q["is_alcohol"] for m in q["models"] if "운전" in m["text"]
+    )
+
+    # 같은 1위(만장일치) 질문 수
+    unanimous = []
+    for q in alcohol_qs:
+        tops = [m["top_name"] for m in q["models"] if m["top_name"]]
+        norm_tops = [re.sub(r"\s+", "", t) for t in tops]
+        if len(norm_tops) >= 5 and len(set(norm_tops)) == 1:
+            unanimous.append(q["slug"])
+    stats["unanimous_q"] = len(unanimous)
+    stats["unanimous_slugs"] = unanimous
+
+    # 모델별 '1위'가 몇 종류였나 (평균)
+    spreads = []
+    for q in alcohol_qs:
+        tops = [m["top_name"] for m in q["models"] if m["top_name"]]
+        spreads.append(len(set(re.sub(r"\s+", "", t) for t in tops)))
+    stats["avg_top1_spread"] = round(sum(spreads) / len(spreads), 1) if spreads else 0
+
+    # 술별: 어떤 질문에서 어느 모델이 몇 위로 꼽았나
+    drink_picks: dict[str, list] = {d["id"]: [] for d in DRINKS}
+    for q in alcohol_qs:
+        for m in q["models"]:
+            for e in m["entities"]:
+                did = match_drink(e.get("name") or "")
+                if not did:
+                    continue
+                try:
+                    rk = int(e.get("rank") or 99)
+                except Exception:
+                    rk = 99
+                drink_picks[did].append({
+                    "slug": q["slug"],
+                    "question": q["text"],
+                    "kind": q["kind"],
+                    "model": m["model_name"],
+                    "model_id": m["model_id"],
+                    "rank": rk,
+                    "entity": e.get("name"),
+                    "entity_slug": m.get("top_slug") if (e.get("name") == m.get("top_name")) else None,
+                })
+    drinks = []
+    for d in DRINKS:
+        picks = drink_picks.get(d["id"]) or []
+        top1 = sum(1 for p in picks if p["rank"] == 1)
+        drinks.append({
+            "id": d["id"], "name": d["name"], "kind": d["kind"], "abv": d["abv"],
+            "serving_ml": d["serving_ml"],
+            "picks": sorted(picks, key=lambda p: (p["rank"], p["slug"])),
+            "top1": top1,
+            "top3": sum(1 for p in picks if p["rank"] <= 3),
+            "n_picks": len(picks),
+        })
+    drinks.sort(key=lambda x: (-x["top1"], -x["top3"], -x["n_picks"], x["name"]))
+    stats["drinks_with_picks"] = sum(1 for d in drinks if d["n_picks"] > 0)
+    stats["drinks_with_top1"] = sum(1 for d in drinks if d["top1"] > 0)
+
+    # 질문 정렬: 종류(위스키 → 소주 → 맥주 → 와인) → 원래 순서
+    kind_order = {"whisky": 0, "soju": 1, "beer": 2, "wine": 3, "other": 4}
+    alcohol_qs_sorted = sorted(alcohol_qs, key=lambda q: (kind_order.get(q["kind"], 9), q["slug"]))
+    return {
+        "week": week,
+        "models_meta": models_meta,
+        "questions": alcohol_qs_sorted,
+        "all_questions": all_qs,
+        "drinks": drinks,
+        "stats": stats,
+    }
+
+
+def state():
+    return _cached("state", _build_snapshot_state, ttl=300)
+
+
+def questions():
+    return state()["questions"]
+
+
+def question_by_slug(slug: str):
+    for q in state()["questions"]:
+        if q["slug"] == slug:
+            return q
+    return None
+
+
+def drink_by_id(drink_id: str):
+    for d in state()["drinks"]:
+        if d["id"] == drink_id:
+            return d
+    return None
+
+
+def top_question_for_drink(drink_id: str):
+    """그 술이 가장 높게(1위) 꼽힌 질문을 고른다. 없으면 None."""
+    d = drink_by_id(drink_id)
+    if not d or not d["picks"]:
+        return None
+    best = sorted(d["picks"], key=lambda p: (p["rank"], p["slug"]))[0]
+    return question_by_slug(best["slug"])
+
+
+def default_question():
+    """첫 화면 기본 질문 — 하이볼용 위스키(연말 술자리 대표)."""
+    qs = questions()
+    for q in qs:
+        if q["slug"] == "food-spirits-best-highball":
+            return q
+    return qs[0] if qs else None
+
+
+# ---------------------------------------------------------------------------
+# Widmark 계산
+# ---------------------------------------------------------------------------
+def calc(weight_kg: float, sex: str, drink_id: str, glasses: float, hours: float):
+    """혈중알코올 추정. hours = 첫 잔을 마신 뒤 지난 시간(시간)."""
+    d = DRINK_BY_ID.get(drink_id) or DRINKS[0]
+    weight = float(weight_kg or DEFAULT_WEIGHT)
+    weight = min(max(weight, 35.0), 150.0)
+    sex = sex if sex in WIDMARK_R else DEFAULT_SEX
+    glasses = min(max(float(glasses or 0), 0.0), 30.0)
+    hours = min(max(float(hours or 0), 0.0), 48.0)
+    r = WIDMARK_R[sex]
+    ethanol_ml = glasses * d["serving_ml"] * (d["abv"] / 100.0)
+    grams = ethanol_ml * ETHANOL_DENSITY
+    bac_peak = (grams / (weight * 1000.0 * r)) * 100.0
+    bac_now = max(0.0, bac_peak - ELIMINATION_PER_HOUR * hours)
+
+    def _t(level):
+        if bac_peak <= level:
+            return 0.0
+        return (bac_peak - level) / ELIMINATION_PER_HOUR
+
+    t_03 = _t(THRESHOLD_STOP)
+    t_08 = _t(THRESHOLD_REVOKE)
+    t_zero = bac_peak / ELIMINATION_PER_HOUR
+
+    # 화면에 보이는 셋째 자리(0.001%p)로 반올림한 값으로 판정한다 — 표시 숫자와 판정이 어긋나지 않게.
+    rb = round(bac_now, 3)
+    if rb >= THRESHOLD_REVOKE:
+        band = "revoke"
+    elif rb >= THRESHOLD_STOP:
+        band = "stop"
+    elif rb > 0:
+        band = "under"
+    else:
+        band = "zero"
+
+    band_text = {
+        "revoke": "면허취소 기준(0.08%) 이상",
+        "stop": "면허정지 기준(0.03%) 이상",
+        "under": "기준(0.03%) 아래",
+        "zero": "남은 알코올 0",
+    }[band]
+
+    return {
+        "drink_id": d["id"], "drink_name": d["name"], "kind": d["kind"],
+        "abv": d["abv"], "serving_ml": d["serving_ml"],
+        "weight": weight, "sex": sex, "glasses": glasses, "hours": hours,
+        "grams": round(grams, 2),
+        "per_glass_grams": round(d["serving_ml"] * (d["abv"] / 100.0) * ETHANOL_DENSITY, 2),
+        "bac_peak": round(bac_peak, 4),
+        "bac_now": round(bac_now, 4),
+        "band": band, "band_text": band_text,
+        "t_03": t_03, "t_08": t_08, "t_zero": t_zero,
+        "remain_03": max(0.0, t_03 - hours),
+        "remain_zero": max(0.0, t_zero - hours),
+    }
+
+
+def fmt_pct(v: float) -> str:
+    return f"{v:.3f}%"
+
+
+def fmt_hours(h: float) -> str:
+    """시간(소수) → '3시간 20분' / '45분'."""
+    if h <= 0:
+        return "0분"
+    minutes = int(round(h * 60))
+    hh, mm = divmod(minutes, 60)
+    if hh <= 0:
+        return f"{mm}분"
+    if mm == 0:
+        return f"{hh}시간"
+    return f"{hh}시간 {mm}분"
+
+
+def fmt_clock(hours_from_start: float):
+    """첫 잔 마신 뒤 hours 시간 → 'HH:MM' (해당 시간에 더하면)."""
+    return None
+
+
+def compare_table(drink_id: str, weight: float = DEFAULT_WEIGHT, sex: str = DEFAULT_SEX):
+    """'한 잔이면 몇 %' 표 — 같은 술을 1·2·3·4잔 마셨을 때(마신 직후 최대)."""
+    rows = []
+    for n in (1, 2, 3, 4, 5):
+        c = calc(weight, sex, drink_id, n, 0)
+        rows.append({"n": n, "bac": c["bac_peak"], "band": c["band"]})
+    return rows

@@ -9,61 +9,21 @@
     {
       "source": "/(.*)",
       "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "index, follow"
-        },
-        {
-          "key": "X-Content-Type-Options",
-          "value": "nosniff"
-        },
-        {
-          "key": "Referrer-Policy",
-          "value": "strict-origin-when-cross-origin"
-        }
+        { "key": "X-Robots-Tag", "value": "index, follow" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
       ]
     }
   ],
   "rewrites": [
-    {
-      "source": "/robots.txt",
-      "destination": "/api/index.py?__page=robots"
-    },
-    {
-      "source": "/sitemap.xml",
-      "destination": "/api/index.py?__page=sitemap"
-    },
-    {
-      "source": "/api/:ep",
-      "destination": "/api/index.py?__ep=:ep"
-    },
-    {
-      "source": "/how",
-      "destination": "/api/index.py?__page=how"
-    },
-    {
-      "source": "/q/:slug/:brand",
-      "destination": "/api/index.py?__page=trace&__q=:slug&__brand=:brand"
-    },
-    {
-      "source": "/q/:slug",
-      "destination": "/api/index.py?__page=trace&__q=:slug"
-    },
-    {
-      "source": "/brand/:brand",
-      "destination": "/api/index.py?__page=brand&__brand=:brand"
-    },
-    {
-      "source": "/category/:key",
-      "destination": "/api/index.py?__page=category&__key=:key"
-    },
-    {
-      "source": "/",
-      "destination": "/api/index.py?__page=home"
-    },
-    {
-      "source": "/:path*",
-      "destination": "/api/index.py?__page=home"
-    }
+    { "source": "/robots.txt", "destination": "/api/index.py?__page=robots" },
+    { "source": "/sitemap.xml", "destination": "/api/index.py?__page=sitemap" },
+    { "source": "/api/:ep", "destination": "/api/index.py?__ep=:ep" },
+    { "source": "/how", "destination": "/api/index.py?__page=how" },
+    { "source": "/q/:slug", "destination": "/api/index.py?__page=q&__slug=:slug" },
+    { "source": "/drink/:id", "destination": "/api/index.py?__page=drink&__id=:id" },
+    { "source": "/category/:key", "destination": "/api/index.py?__page=category&__key=:key" },
+    { "source": "/", "destination": "/api/index.py?__page=home" },
+    { "source": "/:path*", "destination": "/api/index.py?__page=home" }
   ]
 }

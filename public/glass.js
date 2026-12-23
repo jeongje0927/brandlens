@@ -1,0 +1,258 @@
+/* 어젯잔 — 화면 계산(서버 SSR 과 같은 식) + 6곳의 답 전환 + 저장/복사/.ics 링크 */
+(function () {
+  "use strict";
+  var form = document.getElementById("calcForm");
+  if (!form) return;
+  var dataEl = document.getElementById("pickData");
+  if (!dataEl) return;
+  var DATA = JSON.parse(dataEl.textContent);
+
+  var SCALE_MAX = 0.10, TOP = 46, BOTTOM = 346, USABLE = BOTTOM - TOP;
+  var T_STOP = 0.03, T_REVOKE = 0.08, ELIM = 0.015, DENSITY = 0.789;
+  var R = { m: 0.68, f: 0.55 };
+  var SAVE_KEY = "eotjeotjan:v1";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var qSel = $("qSel"), drinkSel = $("drinkSel"), glassesEl = $("glasses"), weightEl = $("weight"), hoursEl = $("hours");
+  var liq = $("liquid"), liqTop = $("liquidTop");
+  var bacNow = $("bacNow"), bandText = $("bandText"), underText = $("underText");
+  var t03t = $("t03t"), t0t = $("t0t"), peakV = $("peakV"), gramsV = $("gramsV");
+  var abvline = $("abvline"), icsLink = $("icsLink"), sixList = $("sixList"), qText = $("qText");
+  var modelsSrc = $("modelsSrc"), modelsFoot = $("modelsFoot"), savedNote = $("savedNote");
+  var copyBtn = $("copyBtn"), saveBtn = $("saveBtn");
+  var sex = "m";
+
+  function num(el, fallback) {
+    var v = parseFloat(String(el.value).replace(",", ""));
+    return isFinite(v) ? v : fallback;
+  }
+  function clamp(v, lo, hi) { return Math.min(Math.max(v, lo), hi); }
+
+  function drink() { return DATA.drinks[drinkSel.value] || { name: "", abv: 40, serving_ml: 30, kind: "whisky" }; }
+
+  function calc() {
+    var d = drink();
+    var n = clamp(num(glassesEl, 0), 0, 30);
+    var w = clamp(num(weightEl, 70), 35, 150);
+    var h = clamp(num(hoursEl, 0), 0, 48);
+    var grams = n * d.serving_ml * (d.abv / 100) * DENSITY;
+    var peak = (grams / (w * 1000 * R[sex])) * 100;
+    var now = Math.max(0, peak - ELIM * h);
+    var t03 = peak > T_STOP ? (peak - T_STOP) / ELIM : 0;
+    var t08 = peak > T_REVOKE ? (peak - T_REVOKE) / ELIM : 0;
+    var t0 = peak / ELIM;
+    var now3 = Math.round(now * 1000) / 1000;
+    var band = now3 >= T_REVOKE ? "revoke" : (now3 >= T_STOP ? "stop" : (now3 > 0 ? "under" : "zero"));
+    var bandText;
+    if (band === "revoke") bandText = "면허취소 기준(0.08%) 이상";
+    else if (band === "stop") bandText = "면허정지 기준(0.03%) 이상";
+    else if (band === "under") bandText = "기준(0.03%) 아래";
+    else bandText = "남은 알코올 0";
+    return { d: d, n: n, w: w, h: h, grams: grams, peak: peak, now: now, band: band, bandText: bandText,
+      t03: t03, t08: t08, t0: t0, remain03: Math.max(0, t03 - h), remain0: Math.max(0, t0 - h) };
+  }
+
+  function fmtPct(v) { return (Math.round(v * 1000) / 1000).toFixed(3); }
+  function fmtHours(h) {
+    if (h <= 0.0001) return "0분";
+    var m = Math.round(h * 60), hh = Math.floor(m / 60), mm = m % 60;
+    if (hh <= 0) return mm + "분";
+    return mm === 0 ? hh + "시간" : hh + "시간 " + mm + "분";
+  }
+
+  function render() {
+    var c = calc();
+    var frac = Math.min(1, c.now / SCALE_MAX);
+    var hpx = frac * USABLE, y = BOTTOM - hpx;
+    if (liq) { liq.setAttribute("y", y.toFixed(1)); liq.setAttribute("height", Math.max(0, hpx).toFixed(1)); }
+    if (liqTop) { liqTop.setAttribute("y", y.toFixed(1)); liqTop.setAttribute("height", hpx > 0 ? "4" : "0"); }
+    if (bacNow) bacNow.innerHTML = fmtPct(c.now) + '<span class="pct">%</span>';
+    if (bandText) { bandText.textContent = c.bandText; bandText.className = "band is-" + c.band; }
+    if (underText) underText.innerHTML = "0.03% 아래로 <strong>" + fmtHours(c.remain03) + "</strong> 뒤 · 0으로 <strong>" + fmtHours(c.remain0) + "</strong> 뒤";
+    if (t03t) t03t.textContent = fmtHours(c.remain03);
+    if (t0t) t0t.textContent = fmtHours(c.remain0);
+    if (peakV) peakV.textContent = fmtPct(c.peak) + "%";
+    if (gramsV) gramsV.textContent = c.grams.toFixed(1);
+    if (abvline) abvline.textContent = c.d.name + " · " + (c.d.kind === "whisky" ? "하이볼 한 잔 = 위스키 30mL" : (c.d.kind === "soju" ? "소주 한 잔 = 50mL" : (c.d.kind === "beer" ? "맥주 한 캔 = 500mL" : "와인 한 잔 = 150mL"))) + " · 도수 " + c.d.abv + "% · 한 잔 " + (Math.round(c.d.serving_ml * c.d.abv / 100 * DENSITY * 100) / 100) + "g";
+    if (icsLink) icsLink.setAttribute("href", "/api/glass.ics?d=" + encodeURIComponent(drinkSel.value) + "&n=" + c.n + "&w=" + c.w + "&s=" + sex + "&h=" + c.h);
+    var picks = sixList ? sixList.querySelectorAll(".pick-name[data-drink]") : [];
+    for (var i = 0; i < picks.length; i++) {
+      picks[i].classList.toggle("is-on", picks[i].getAttribute("data-drink") === drinkSel.value);
+    }
+    window.__lastCalc = c;
+    return c;
+  }
+
+  /* ---- 6곳의 답 목록 ---- */
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+  function question(slug) {
+    for (var i = 0; i < DATA.questions.length; i++) if (DATA.questions[i].slug === slug) return DATA.questions[i];
+    return DATA.questions[0];
+  }
+  function renderModels(slug) {
+    var q = question(slug);
+    if (!q) return;
+    if (qText) qText.textContent = q.text;
+    if (modelsSrc) modelsSrc.innerHTML = '출처: GenRank.com · <a href="https://www.genrank.com/ko-kr/q/' + encodeURIComponent(q.slug) + '" target="_blank" rel="noopener">질문 페이지 ↗</a>';
+    var html = "";
+    var counts = {};
+    for (var i = 0; i < q.models.length; i++) {
+      var m = q.models[i];
+      var d = m.drink_id ? DATA.drinks[m.drink_id] : null;
+      var name = m.top_name || "—";
+      var abv = d ? '<span class="abv">' + esc(d.abv) + "% · " + esc(d.serving_ml) + "mL</span>" : '<span class="abv abv-none">도수 미등록</span>';
+      var pick = d
+        ? '<button type="button" class="pick-name" data-drink="' + esc(m.drink_id) + '">' + esc(name) + "</button>"
+        : '<span class="pick-name pick-name-static">' + esc(name) + "</span>";
+      var quote = m.quote ? '<p class="quote">“' + esc(m.quote) + '”</p>' : "";
+      if (m.top_name) counts[m.top_name] = (counts[m.top_name] || 0) + 1;
+      html += '<li class="pick" data-model="' + esc(m.model_id) + '"><span class="model">' + esc(m.model_name) + "</span>" + pick + abv + quote + "</li>";
+    }
+    if (sixList) sixList.innerHTML = html;
+    var best = "", bestN = 0;
+    for (var k in counts) if (counts[k] > bestN) { bestN = counts[k]; best = k; }
+    if (modelsFoot) {
+      var txt = "";
+      if (bestN >= 2) {
+        var bd = null;
+        for (var j = 0; j < q.models.length; j++) if (q.models[j].top_name === best) { bd = q.models[j].drink_id ? DATA.drinks[q.models[j].drink_id] : null; break; }
+        txt = "6곳 중 " + bestN + "곳이 " + esc(best) + (bd ? "(" + bd.abv + "%)" : "") + "을 1위로 꼽았습니다. ";
+      } else {
+        txt = "6곳의 1위가 모두 갈렸습니다. ";
+      }
+      modelsFoot.innerHTML = txt + '<a href="/q/' + encodeURIComponent(q.slug) + '">이 질문 페이지 →</a>';
+    }
+    var picks = sixList ? sixList.querySelectorAll(".pick-name[data-drink]") : [];
+    for (var p = 0; p < picks.length; p++) picks[p].classList.toggle("is-on", picks[p].getAttribute("data-drink") === drinkSel.value);
+  }
+
+  /* ---- 입력 이벤트 ---- */
+  function syncUrl() {
+    try {
+      var u = new URL(window.location.href);
+      u.searchParams.set("q", qSel.value);
+      u.searchParams.set("d", drinkSel.value);
+      u.searchParams.set("n", String(num(glassesEl, 0)));
+      u.searchParams.set("w", String(num(weightEl, 70)));
+      u.searchParams.set("s", sex);
+      u.searchParams.set("h", String(num(hoursEl, 0)));
+      window.history.replaceState(null, "", u.pathname + "?" + u.searchParams.toString() + (u.hash || ""));
+    } catch (e) {}
+  }
+
+  form.addEventListener("input", function (ev) {
+    var t = ev.target;
+    if (t === qSel) { renderModels(qSel.value); syncUrl(); return; }
+    syncUrl(); render();
+  });
+  form.addEventListener("change", function () { syncUrl(); render(); });
+  qSel.addEventListener("change", function () { renderModels(qSel.value); syncUrl(); });
+
+  Array.prototype.forEach.call(document.querySelectorAll(".step"), function (b) {
+    b.addEventListener("click", function () {
+      var step = b.getAttribute("data-step"), d = parseFloat(b.getAttribute("data-d"));
+      var el = step === "glasses" ? glassesEl : (step === "weight" ? weightEl : hoursEl);
+      var min = parseFloat(el.getAttribute("min")), max = parseFloat(el.getAttribute("max"));
+      var v = clamp((parseFloat(el.value) || 0) + d, min, max);
+      el.value = String(Math.round(v * 100) / 100);
+      syncUrl(); render();
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".seg-btn"), function (b) {
+    b.addEventListener("click", function () {
+      sex = b.getAttribute("data-sex");
+      Array.prototype.forEach.call(document.querySelectorAll(".seg-btn"), function (x) {
+        var on = x === b;
+        x.classList.toggle("is-on", on);
+        x.setAttribute("aria-checked", on ? "true" : "false");
+      });
+      syncUrl(); render();
+    });
+  });
+  if (sixList) sixList.addEventListener("click", function (ev) {
+    var b = ev.target.closest ? ev.target.closest(".pick-name[data-drink]") : null;
+    if (!b) return;
+    drinkSel.value = b.getAttribute("data-drink");
+    if (drinkSel.selectedIndex < 0) return;
+    syncUrl(); render();
+    var bench = document.getElementById("calc");
+    if (bench && window.innerWidth < 900) bench.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  /* ---- 복사 ---- */
+  function copyText() {
+    var c = render();
+    return "어젯잔 — " + c.d.name + " · " + c.n + "잔 · " + c.w + "kg " + (sex === "m" ? "남" : "여") + " · 마신 지 " + c.h + "시간 → 지금 " + fmtPct(c.now) + "% (" + c.bandText + "). 0.03% 아래로 " + fmtHours(c.remain03) + " 뒤, 0으로 " + fmtHours(c.remain0) + " 뒤. Widmark 식 참고값 · 출처: GenRank.com";
+  }
+  if (copyBtn) copyBtn.addEventListener("click", function () {
+    var text = copyText();
+    var done = function () { copyBtn.textContent = "복사됨"; setTimeout(function () { copyBtn.textContent = "결과 복사"; }, 1600); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { window.prompt("복사할 문구", text); });
+    else window.prompt("복사할 문구", text);
+  });
+
+  /* ---- 저장 / 다시 열기 ---- */
+  function note(msg, warn) {
+    if (!savedNote) return;
+    savedNote.hidden = false;
+    savedNote.textContent = msg;
+    savedNote.className = "saved" + (warn ? " is-warn" : "");
+  }
+  function loadSaved() {
+    try { return JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch (e) { return null; }
+  }
+  if (saveBtn) saveBtn.addEventListener("click", function () {
+    var c = render();
+    var obj = { d: drinkSel.value, n: c.n, w: c.w, s: sex, h: c.h, savedAt: Date.now() };
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(obj)); } catch (e) {}
+    note("저장했습니다. 내일 아침 이 화면을 다시 열면 지금 남은 알코올을 먼저 보여 드립니다.");
+  });
+
+  /* ---- 첫 로드 ---- */
+  (function init() {
+    var sp = new URLSearchParams(window.location.search);
+    var hasQuery = sp.toString().length > 0;
+    if (hasQuery) {
+      if (sp.get("q")) { qSel.value = sp.get("q"); renderModels(qSel.value); }
+      if (sp.get("d") && DATA.drinks[sp.get("d")]) drinkSel.value = sp.get("d");
+      if (sp.get("n")) glassesEl.value = sp.get("n");
+      if (sp.get("w")) weightEl.value = sp.get("w");
+      if (sp.get("h")) hoursEl.value = sp.get("h");
+      if (sp.get("s") === "f" || sp.get("s") === "m") sex = sp.get("s");
+      Array.prototype.forEach.call(document.querySelectorAll(".seg-btn"), function (x) {
+        var on = x.getAttribute("data-sex") === sex;
+        x.classList.toggle("is-on", on);
+        x.setAttribute("aria-checked", on ? "true" : "false");
+      });
+      render();
+      return;
+    }
+    var saved = loadSaved();
+    if (saved && DATA.drinks[saved.d]) {
+      var elapsed = saved.h + (Date.now() - saved.savedAt) / 3600000;
+      if (elapsed >= 0 && elapsed < 48) {
+        drinkSel.value = saved.d;
+        glassesEl.value = String(saved.n);
+        weightEl.value = String(saved.w);
+        hoursEl.value = String(Math.round(elapsed * 10) / 10);
+        sex = saved.s === "f" ? "f" : "m";
+        Array.prototype.forEach.call(document.querySelectorAll(".seg-btn"), function (x) {
+          var on = x.getAttribute("data-sex") === sex;
+          x.classList.toggle("is-on", on);
+          x.setAttribute("aria-checked", on ? "true" : "false");
+        });
+        var c = render();
+        note("어젯잔: 저장해 둔 잔을 불러왔습니다 — 지금 " + fmtPct(c.now) + "% (" + c.bandText + "). 마신 지 " + (Math.round(elapsed * 10) / 10) + "시간.");
+        return;
+      }
+    }
+    render();
+  })();
+
+  var qFromUrl = (new URLSearchParams(window.location.search)).get("q");
+  if (qFromUrl) renderModels(qFromUrl);
+})();

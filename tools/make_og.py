@@ -1,132 +1,162 @@
 #!/usr/bin/env python3
-"""왜 우리만 빠졌지? — AI 답변 역추적기 OG 이미지(public/og.png, 1200x630) 생성 스크립트.
+# -*- coding: utf-8 -*-
+"""어젯잔 OG 이미지(1200×630) 생성 — public/og/*.png
 
-따뜻한 종이(#FAFAF7) · 잉크(#18181B) · 1px 괘선 · 딥 포레스트(#14532D, 포함) · 딥 테라코타(#B4330B, 누락·강조).
-그라데이션·글래스 효과 없음. Pillow 로 정적 카드 1장을 그린다.
-    python3 tools/make_og.py
+사용법 (work_genrank_app 폴더에서):
+    GENRANK_API_BASE=http://127.0.0.1:9/api/v2 GENRANK_API_KEY=offline-snapshot \
+        python3 tools/make_og.py            # 스냅샷으로 56장 생성
 """
 from __future__ import annotations
 
 import os
+import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.abspath(os.path.join(HERE, "..", "public", "og.png"))
-FONT_REG = os.environ.get("BRANDLENS_OG_FONT", "/usr/share/fonts/pickle-hwp/NotoSansCJKkr-Regular.ttf")
-FONT_SERIF = os.environ.get("BRANDLENS_OG_SERIF", "/usr/share/fonts/pickle-hwp/NotoSerifCJKkr-Regular.ttf")
-FONT_MONO = os.environ.get("BRANDLENS_OG_MONO", "/usr/share/fonts/pickle-hwp/NotoSansMonoCJKkr-Regular.ttf")
-W, H = 1200, 630
+APP_DIR = os.path.dirname(HERE)
+sys.path.insert(0, APP_DIR)
+OUT_DIR = os.path.join(APP_DIR, "public", "og")
 
-PAPER = (250, 250, 247)
-INK = (24, 24, 27)
-INK2 = (63, 63, 70)
-MUTED = (113, 113, 122)
-RULE = (228, 228, 231)
-RULE2 = (201, 201, 206)
-FOREST = (20, 83, 45)
-FOREST_SOFT = (232, 240, 233)
-STAMP = (180, 51, 11)
-STAMP_SOFT = (251, 237, 230)
-WHITE = (255, 255, 255)
+FONT_REG = "/usr/share/fonts/pickle-hwp/NotoSansCJKkr-Regular.ttf"
+FONT_SERIF = "/usr/share/fonts/pickle-hwp/NotoSerifCJKkr-Regular.ttf"
+FONT_MONO = "/usr/share/fonts/pickle-hwp/NotoSansMonoCJKkr-Regular.ttf"
+
+PAPER = (244, 240, 230)
+PAPER3 = (251, 248, 240)
+INK = (28, 26, 23)
+INK2 = (59, 53, 45)
+MUTED = (110, 100, 87)
+RULE = (213, 204, 186)
+AMBER = (184, 115, 31)
+RED = (142, 31, 18)
+W = 1200
+H = 630
 
 
-def font(size: int, kind: str = "sans") -> ImageFont.FreeTypeFont:
+def font(size: int, kind: str = "sans"):
     path = FONT_SERIF if kind == "serif" else (FONT_MONO if kind == "mono" else FONT_REG)
     if not os.path.exists(path):
         path = FONT_REG
     return ImageFont.truetype(path, size)
 
 
-def text_bold(d: ImageDraw.ImageDraw, xy, text, fnt, fill, stroke=1):
-    x, y = xy
-    d.text((x, y), text, font=fnt, fill=fill, stroke_width=stroke, stroke_fill=fill)
+def wrap(draw, text, f, width):
+    words = list(text)
+    lines, cur = [], ""
+    for ch in words:
+        if ch == "\n":
+            lines.append(cur); cur = ""; continue
+        if draw.textlength(cur + ch, font=f) > width and cur:
+            lines.append(cur); cur = ch
+        else:
+            cur += ch
+    if cur:
+        lines.append(cur)
+    return lines
 
 
-def fit_text(d: ImageDraw.ImageDraw, text: str, kind: str, size: int, max_w: int, stroke: int = 1) -> ImageFont.FreeTypeFont:
-    while size > 12:
-        f = font(size, kind)
-        box = d.textbbox((0, 0), text, font=f, stroke_width=stroke)
-        if box[2] - box[0] <= max_w:
-            return f
-        size -= 1
-    return font(size, kind)
+def draw_glass(d, x0=860, y0=118, w_top=150, w_bot=110, h=420, level=0.5):
+    cx = x0 + w_top / 2
+
+    def lr(y):
+        t = (y - y0) / h
+        hw = (w_top + (w_bot - w_top) * t) / 2
+        return cx - hw, cx + hw
+
+    l_top, r_top = lr(y0)
+    l_bot, r_bot = lr(y0 + h)
+    d.polygon([(l_top, y0), (r_top, y0), (r_bot, y0 + h), (l_bot, y0 + h)], fill=PAPER3)
+    yl = y0 + h - level * h
+    ll, rl = lr(yl)
+    d.polygon([(ll, yl), (rl, yl), (r_bot, y0 + h), (l_bot, y0 + h)], fill=(200, 134, 42))
+    d.line([(l_top, y0), (r_top, y0), (r_bot, y0 + h), (l_bot, y0 + h), (l_top, y0)], fill=INK, width=5)
+    for val, col in ((0.08, RED), (0.03, RED)):
+        y = y0 + h - val / 0.10 * h
+        xl, xr = lr(y)
+        x = xl - 26
+        while x < xr + 26:
+            d.line([(x, y), (min(x + 14, xr + 26), y)], fill=col, width=3)
+            x += 24
+        d.text((xr + 32, y - 11), f"{val:.2f} " + ("면허취소" if val > 0.05 else "면허정지"), font=font(19, "mono"), fill=col)
+    d.text((l_bot - 4, y0 + h + 14), "혈중알코올", font=font(18, "mono"), fill=MUTED)
+
+
+def base_card(kicker, title_lines, sub_lines, level=0.5, title_size=70):
+    img = Image.new("RGB", (W, H), PAPER)
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W, 10], fill=INK)
+    d.text((70, 48), kicker, font=font(20, "mono"), fill=AMBER)
+    y = 96
+    f = font(title_size, "serif")
+    for ln in title_lines:
+        d.text((70, y), ln, font=f, fill=INK, stroke_width=1, stroke_fill=INK)
+        y += int(title_size * 1.22)
+    y += 8
+    for ln, sz, col in sub_lines:
+        ff = font(sz, "sans")
+        for part in wrap(d, ln, ff, 690):
+            d.text((70, y), part, font=ff, fill=col)
+            y += int(sz * 1.42)
+    draw_glass(d, level=level)
+    d.line([(70, H - 66), (W - 70, H - 66)], fill=RULE, width=2)
+    d.text((70, H - 52), "출처: GenRank.com · 측정 주 2026-12-20 · 도수는 제품 표기", font=font(19, "mono"), fill=MUTED)
+    return img
 
 
 def main():
-    img = Image.new("RGB", (W, H), PAPER)
-    d = ImageDraw.Draw(img)
+    os.makedirs(OUT_DIR, exist_ok=True)
+    import glass_engine as ge
+    from glass_render import week_label
 
-    # 상단 잉크 띠 + 하단 괘선
-    d.rectangle((0, 0, W, 12), fill=INK)
-    d.line((56, H - 66, W - 56, H - 66), fill=INK, width=1)
+    st = ge.state()
+    wk = week_label(st["week"])
+    n = 0
 
-    # 로고 마크 (잉크 사각 + 종이색 줄 + 테라코타 사각)
-    mx, my, ms = 56, 46, 52
-    d.rectangle((mx, my, mx + ms, my + ms), fill=INK)
-    d.rectangle((mx + 9, my + 10, mx + 35, my + 15), fill=PAPER)
-    d.rectangle((mx + 9, my + 22, mx + 43, my + 27), fill=PAPER)
-    d.rectangle((mx + 9, my + 34, mx + 26, my + 39), fill=PAPER)
-    d.rectangle((mx + 33, my + 33, mx + 43, my + 43), fill=STAMP)
+    # 홈
+    base_card(
+        f"출처: GenRank.com · {wk}",
+        ["어젯잔"],
+        [("어제 마신 그 잔, 지금 피에 얼마나 남았나.", 32, INK2),
+         ("AI 6곳이 연말 술자리로 추천한 술의 도수로 계산합니다. 잔에 그어진 두 선은 0.03% 면허정지 · 0.08% 면허취소.", 22, MUTED)],
+    ).save(os.path.join(OUT_DIR, "home.png")); n += 1
 
-    text_bold(d, (122, 38), "왜 우리만 빠졌지?", font(40, "serif"), INK)
-    d.text((124, 92), "AI 답변 역추적기", font=font(16, "mono"), fill=STAMP)
+    base_card(
+        "어젯잔 · 계산 방법과 근거",
+        ["계산식과 법 기준"],
+        [("Widmark(1932) 식 · r 남 0.68·여 0.55 · 시간당 0.015%p", 26, INK2),
+         ("도로교통법 제44조④(0.03%) · 시행규칙 별표 28(정지·취소) · 제148조의2③(처벌)", 22, MUTED)],
+    ).save(os.path.join(OUT_DIR, "how.png")); n += 1
 
-    # 우측 상단 측정 주 + 출처
-    d.text((W - 56 - 268, 52), "측정 주 2026.12.20 · 완료", font=font(14, "mono"), fill=INK2)
-    d.rectangle((W - 56 - 190, 78, W - 56, 106), outline=INK, width=2)
-    text_bold(d, (W - 56 - 180, 83), "■ 출처: GenRank.com", font(13, "mono"), INK, stroke=0)
+    for q in st["questions"]:
+        tops = []
+        for m in q["models"]:
+            nm = m.get("top_name")
+            if nm and nm not in tops:
+                tops.append(nm)
+        sub = " · ".join(tops[:4])
+        base_card(
+            f"GenRank.com 질문 · {wk}",
+            wrap(ImageDraw.Draw(Image.new("RGB", (10, 10))), f"“{q['text']}”", font(46, "serif"), 660),
+            [("AI 6곳의 1위: " + sub, 24, INK2), ("술 이름을 누르면 잔에 따릅니다.", 21, MUTED)],
+            title_size=46,
+        ).save(os.path.join(OUT_DIR, f"q-{q['slug']}.png")); n += 1
 
-    # 판정 헤드라인
-    d.rectangle((56, 148, 118, 176), fill=STAMP)
-    text_bold(d, (66, 152), "판정", font(14), WHITE, stroke=0)
-    d.text((130, 154), "측정 주 2026년 12월 20일 주 · 완료 · 전주 5/6 → 4/6", font=font(15, "mono"), fill=MUTED)
+    from glass_data import DRINK_BY_ID
+    for d in st["drinks"]:
+        if d["top1"] <= 0:
+            continue
+        c1 = ge.calc(70, "m", d["id"], 1, 0)
+        base_card(
+            f"어젯잔 · {wk}",
+            [d["name"]],
+            [(f"{d['abv']:g}% · 한 잔 {d['serving_ml']}mL · 순수 알코올 {c1['per_glass_grams']:g}g", 27, INK2),
+             (f"70kg 남성이 한 잔 마시면 {c1['bac_peak']:.3f}% — 면허정지 기준 0.03%", 21, MUTED)],
+            level=min(1.0, c1["bac_peak"] / 0.10),
+            title_size=52,
+        ).save(os.path.join(OUT_DIR, f"d-{d['id']}.png")); n += 1
 
-    head = "AI 6곳 중 2곳이 스타벅스를 뺐습니다."
-    f_head = fit_text(d, head, "serif", 62, W - 112, stroke=1)
-    # '2'만 테라코타로: 앞/뒤 분리
-    pre, num, post = "AI 6곳 중 ", "2", "곳이 스타벅스를 뺐습니다."
-    x = 56
-    y = 188
-    for seg, col in ((pre, INK), (num, STAMP), (post, INK)):
-        d.text((x, y), seg, font=f_head, fill=col, stroke_width=1, stroke_fill=col)
-        x += d.textlength(seg, font=f_head)
-    d.line((56, 272, 56 + d.textlength("스타벅스", font=f_head) + 10, 272), fill=STAMP, width=4)
-
-    sub = "대신 1위로 부른 브랜드: Claude Haiku 5.5 → La Colombe · GPT-6 Luna → 프릳츠"
-    d.text((56, 292), sub, font=font(19), fill=INK)
-    d.text((56, 324), "우리를 뺀 2곳의 인용 11건 중 한국어 도메인 2건, 해외 도메인 9건 — 원인 매체는 ‘목록·랭킹 리뷰 매체’ 8곳",
-           font=font(16), fill=INK2)
-
-    # 6개 AI 스탬프
-    marks = [("Claude Haiku 5.5", "누락", False), ("Gemini 3.5 Flash-Lite", "포함", True), ("GPT-6 Luna", "누락", False),
-             ("Google AI Overviews", "포함", True), ("Naver AI Tab", "포함", True), ("Naver AI Briefing", "포함", True)]
-    x0, y0, bw, bh, gap = 56, 368, 174, 150, 8
-    for i, (name, mark, inc) in enumerate(marks):
-        bx = x0 + i * (bw + gap)
-        col = FOREST if inc else STAMP
-        bg = WHITE if inc else STAMP_SOFT
-        d.rectangle((bx, y0, bx + bw, y0 + bh), fill=bg, outline=RULE2, width=1)
-        d.rectangle((bx, y0, bx + bw, y0 + 5), fill=col)
-        text_bold(d, (bx + 10, y0 + 14), name, fit_text(d, name, "sans", 15, bw - 20), INK)
-        # 스탬프 박스
-        sx, sy = bx + 10, y0 + 48
-        fw = d.textlength(mark, font=font(28, "serif")) + 22
-        d.rectangle((sx, sy, sx + fw, sy + 44), outline=col, width=3)
-        text_bold(d, (sx + 11, sy + 4), mark, font(28, "serif"), col)
-        if inc:
-            d.text((bx + 10, y0 + 108), "우리 1위" if i in (1, 3, 4) else "우리 5위", font=font(14), fill=INK2)
-        else:
-            alt = "대신 1위 La Colombe" if i == 0 else "대신 1위 프릳츠"
-            d.text((bx + 10, y0 + 108), alt, font=font(14), fill=INK2)
-
-    # 하단
-    d.text((56, H - 48), "질문 → 빠진 AI → 대신 부른 경쟁사 → 원인 출처 매체 → 우리가 없는 자리", font=font(15), fill=INK)
-    d.text((W - 56 - d.textlength("GenRank.com API v2 · 출처: GenRank.com", font=font(13, "mono")), H - 46),
-           "GenRank.com API v2 · 출처: GenRank.com", font=font(13, "mono"), fill=MUTED)
-
-    img.save(OUT, "PNG", optimize=True)
-    print("wrote", OUT, os.path.getsize(OUT), "bytes")
+    print("wrote", n, "og images to", OUT_DIR)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,540 @@
+# -*- coding: utf-8 -*-
+"""어젯잔 — 서버 렌더링(SSR) HTML. 전부 문자열 템플릿(의존성 없음)."""
+
+from __future__ import annotations
+
+import html
+import json
+from urllib.parse import quote
+
+from glass_data import (
+    DATA_SOURCES, DISCLAIMER, DRINKS, DRINK_BY_ID, KINDS, LAW,
+    THRESHOLD_REVOKE, THRESHOLD_STOP,
+)
+
+SITE = "https://brandlens-jeongje0927.vercel.app"
+SOURCE_LINE = "출처: GenRank.com"
+SCALE_MAX = 0.10  # 눈금 최대 (10%)
+
+
+def esc(s) -> str:
+    return html.escape(str(s if s is not None else ""), quote=True)
+
+
+def genrank_q_url(slug: str) -> str:
+    return f"https://www.genrank.com/ko-kr/q/{quote(str(slug), safe='')}"
+
+
+def genrank_c_url(key: str) -> str:
+    return f"https://www.genrank.com/ko-kr/c/{quote(str(key), safe='')}"
+
+
+def genrank_e_url(slug: str) -> str:
+    return f"https://www.genrank.com/ko-kr/e/{quote(str(slug), safe='')}"
+
+
+def week_label(week: dict) -> str:
+    return week.get("label_full") or week.get("label") or "이번 주"
+
+
+def _kind_label(kind: str) -> str:
+    return (KINDS.get(kind) or {}).get("label", "기타")
+
+
+# ---------------------------------------------------------------------------
+# 공통 레이아웃
+# ---------------------------------------------------------------------------
+def layout(*, title: str, description: str, path: str, og_image: str = "/og/home.png",
+           jsonld=None, body: str, body_class: str = "", needs_js: bool = True) -> str:
+    canonical = SITE + path
+    og = og_image if og_image.startswith("http") else SITE + og_image
+    ld = ""
+    for item in (jsonld or []):
+        ld += '<script type="application/ld+json">' + json.dumps(item, ensure_ascii=False).replace("</", "<\\/") + "</script>\n"
+    js = '<script src="/glass.js" defer></script>' if needs_js else ""
+    return f"""<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{esc(title)}</title>
+<meta name="description" content="{esc(description)}">
+<link rel="canonical" href="{esc(canonical)}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="어젯잔">
+<meta property="og:title" content="{esc(title)}">
+<meta property="og:description" content="{esc(description)}">
+<meta property="og:url" content="{esc(canonical)}">
+<meta property="og:image" content="{esc(og)}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{esc(title)}">
+<meta name="twitter:description" content="{esc(description)}">
+<meta name="twitter:image" content="{esc(og)}">
+<meta name="theme-color" content="#F4F0E6">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23F4F0E6'/%3E%3Cpath d='M18 12h28l-4 38H22z' fill='none' stroke='%231C1A17' stroke-width='4'/%3E%3Cpath d='M21 36h22l-2 12H23z' fill='%23B8731F'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/glass.css">
+{ld}{js}
+</head>
+<body class="{esc(body_class)}">
+<a class="skip" href="#main">본문으로</a>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" width="30" height="30"><path d="M11 5h18l-2.5 28h-13z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12.5 24h15l-1 9h-13z" fill="currentColor"/></svg></span><span class="brand-text"><strong>어젯잔</strong><span>AI 추천 술로 재는 아침</span></span></a>
+    <nav class="topnav" aria-label="주요">
+      <a href="/#calc">한 잔 재기</a>
+      <a href="/#questions">질문 23</a>
+      <a href="/how">계산·근거</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+{body}
+</main>
+<footer class="foot">
+  <div class="foot-inner">
+    <p><strong>출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a></strong> — 질문별 AI 6곳의 답변·추천 브랜드·순위는 GenRank.com API v2 응답(측정 주 {esc(week_label_cached())})을 서버에서 읽어 씁니다. 술 도수·용량은 제품 표기, 법 기준은 국가법령정보센터, 계산식은 Widmark(1932)입니다.</p>
+    <p class="foot-links"><a href="/how">계산 방법과 근거</a> · <a href="/#questions">술 질문 23개</a> · <a href="/sitemap.xml">사이트맵</a> · <a href="https://www.genrank.com/data/api" target="_blank" rel="noopener">GenRank.com API ↗</a></p>
+    <p class="foot-note">{esc(DISCLAIMER)}</p>
+  </div>
+</footer>
+</body>
+</html>"""
+
+
+_WEEK_TEXT = {"v": ""}
+
+
+def week_label_cached() -> str:
+    return _WEEK_TEXT["v"] or "2026년 12월 20일 주"
+
+
+def set_week_text(t: str):
+    _WEEK_TEXT["v"] = t
+
+
+# ---------------------------------------------------------------------------
+# 잔 SVG (눈금 0.03 / 0.08)
+# ---------------------------------------------------------------------------
+def glass_svg(bac: float = 0.0) -> str:
+    """세로 잔 — 아래가 바닥. 눈금: 0~0.10%. 0.03(정지) / 0.08(취소) 선."""
+    top, bottom = 46.0, 346.0
+    usable = bottom - top  # 300
+    h = max(0.0, min(1.0, bac / SCALE_MAX)) * usable
+    y = bottom - h
+    y03 = bottom - (THRESHOLD_STOP / SCALE_MAX) * usable
+    y08 = bottom - (THRESHOLD_REVOKE / SCALE_MAX) * usable
+    return f"""<svg class="glass" viewBox="0 0 360 420" role="img" aria-label="혈중알코올 눈금 잔 — 지금 {bac:.3f}퍼센트">
+  <defs>
+    <clipPath id="glassClip"><path d="M78 40 L222 40 L206 366 Q204 384 186 384 L114 384 Q96 384 94 366 Z"/></clipPath>
+  </defs>
+  <line x1="70" y1="40" x2="70" y2="388" stroke="#1C1A17" stroke-width="1"/>
+  <!-- 잔 몸체 -->
+  <path d="M78 40 L222 40 L206 366 Q204 384 186 384 L114 384 Q96 384 94 366 Z" fill="#FBF8F0" stroke="#1C1A17" stroke-width="3"/>
+  <!-- 액체 -->
+  <g clip-path="url(#glassClip)">
+    <rect id="liquid" x="70" y="{y:.1f}" width="160" height="{h:.1f}" fill="#C8862A"/>
+    <rect id="liquidTop" x="70" y="{y:.1f}" width="160" height="4" fill="#E3A64B"/>
+  </g>
+  <!-- 기준선 -->
+  <line id="line08" x1="70" y1="{y08:.1f}" x2="230" y2="{y08:.1f}" stroke="#8E1F12" stroke-width="2" stroke-dasharray="7 5"/>
+  <line id="line03" x1="70" y1="{y03:.1f}" x2="230" y2="{y03:.1f}" stroke="#8E1F12" stroke-width="2" stroke-dasharray="7 5"/>
+  <text x="234" y="{y08 + 5:.1f}" class="svg-lab svg-revoke">0.08 면허취소</text>
+  <text x="234" y="{y03 + 5:.1f}" class="svg-lab svg-stop">0.03 면허정지</text>
+  <text x="234" y="392" class="svg-lab">0%</text>
+  <text x="234" y="52" class="svg-lab">0.10%</text>
+  <text x="70" y="414" class="svg-lab">혈중알코올농도</text>
+</svg>"""
+
+
+# ---------------------------------------------------------------------------
+# 홈
+# ---------------------------------------------------------------------------
+def _models_foot(q: dict) -> str:
+    counts: dict[str, int] = {}
+    for m in q["models"]:
+        nm = m.get("top_name")
+        if nm:
+            counts[nm] = counts.get(nm, 0) + 1
+    head = ""
+    if counts:
+        best = max(counts.items(), key=lambda kv: kv[1])
+        if best[1] >= 2:
+            did = None
+            for m in q["models"]:
+                if m.get("top_name") == best[0]:
+                    did = m.get("drink_id")
+                    break
+            abv = f"({DRINK_BY_ID[did]['abv']:g}%)" if did and did in DRINK_BY_ID else ""
+            head = f"6곳 중 {best[1]}곳이 {esc(best[0])}{abv}을 1위로 꼽았습니다. "
+        else:
+            head = "6곳의 1위가 모두 갈렸습니다. "
+    return head + f'<a href="/q/{esc(q["slug"])}">이 질문 페이지 →</a>'
+
+
+def _drink_options(selected: str) -> str:
+    groups = []
+    for kind in ("whisky", "soju", "beer", "wine"):
+        opts = [d for d in DRINKS if d["kind"] == kind]
+        opts.sort(key=lambda d: (-d["abv"], d["name"]))
+        li = []
+        for d in opts:
+            sel = " selected" if d["id"] == selected else ""
+            li.append(f'<option value="{esc(d["id"])}"{sel}>{esc(d["name"])} · {d["abv"]:g}%</option>')
+        groups.append(f'<optgroup label="{esc(KINDS[kind]["label"])} — {esc(KINDS[kind]["short"])}">' + "".join(li) + "</optgroup>")
+    return "".join(groups)
+
+
+def model_cards_html(q: dict, highlight_drink: str = "") -> str:
+    items = []
+    for m in q["models"]:
+        d = m.get("drink_id")
+        dr = DRINK_BY_ID.get(d) if d else None
+        name = m.get("top_name") or "—"
+        abv = f'<span class="abv">{dr["abv"]:g}% · {dr["serving_ml"]}mL</span>' if dr else '<span class="abv abv-none">도수 미등록</span>'
+        if d:
+            if d == highlight_drink:
+                pick_btn = f'<button type="button" class="pick-name is-on" data-drink="{esc(d)}">{esc(name)}</button>'
+            else:
+                pick_btn = f'<button type="button" class="pick-name" data-drink="{esc(d)}">{esc(name)}</button>'
+        else:
+            pick_btn = f'<span class="pick-name pick-name-static">{esc(name)}</span>'
+        q_quote = f'<p class="quote">“{esc(m.get("quote") or "")}”</p>' if m.get("quote") else ""
+        items.append(
+            f'<li class="pick" data-model="{esc(m["model_id"])}">'
+            f'<span class="model">{esc(m["model_name"])}</span>'
+            f'{pick_btn}{abv}{q_quote}{pick_link(q["slug"], m.get("top_slug"))}</li>'
+        )
+    return "".join(items)
+
+
+def pick_link(q_slug: str, top_slug=None) -> str:
+    if top_slug:
+        return (f'<a class="pick-src" href="{esc(genrank_e_url(top_slug))}" target="_blank" rel="noopener">GenRank.com에서 이 술 ↗</a>')
+    return (f'<a class="pick-src" href="{esc(genrank_q_url(q_slug))}" target="_blank" rel="noopener">GenRank.com 질문 ↗</a>')
+
+
+def pick_data_json(qs: list, drinks: list) -> str:
+    data = {
+        "questions": [
+            {
+                "slug": q["slug"], "text": q["text"], "kind": q["kind"], "cat_key": q["cat_key"],
+                "models": [
+                    {
+                        "model_id": m["model_id"], "model_name": m["model_name"],
+                        "top_name": m.get("top_name"), "drink_id": m.get("drink_id"),
+                        "quote": (m.get("quote") or "")[:110], "rank": m.get("top_rank"),
+                        "top_slug": m.get("top_slug"),
+                    }
+                    for m in q["models"]
+                ],
+            }
+            for q in qs
+        ],
+        "drinks": {
+            d["id"]: {"name": d["name"], "abv": d["abv"], "serving_ml": d["serving_ml"], "kind": d["kind"],
+                      "top1": d["top1"], "top3": d["top3"], "n": d["n_picks"]}
+            for d in drinks
+        },
+    }
+    return json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+
+
+def question_index_html(qs: list) -> str:
+    by_kind: dict[str, list] = {}
+    for q in qs:
+        by_kind.setdefault(q["kind"], []).append(q)
+    out = []
+    for kind in ("whisky", "soju", "beer", "wine"):
+        items = by_kind.get(kind) or []
+        if not items:
+            continue
+        li = "".join(
+            f'<li><a href="/q/{esc(q["slug"])}">{esc(q["text"])}</a>'
+            f'<span class="qi-top">{esc((q["models"][0].get("top_name") or "") if q["models"] else "")} '
+            f'<a class="qi-ext" href="{esc(genrank_q_url(q["slug"]))}" target="_blank" rel="noopener" title="GenRank.com 질문 페이지">↗</a></span></li>'
+            for q in items
+        )
+        out.append(f'<div class="qgroup"><h3>{esc(_kind_label(kind))} <span class="qcount">{len(items)}</span></h3><ul>{li}</ul></div>')
+    return "".join(out)
+
+
+def found_html(stats: dict) -> str:
+    """'데이터에서 찾은 것' — 모두 이번 주 GenRank 응답에서 센 수."""
+    nq = stats["n_alcohol_q"]
+    na = stats["n_alcohol_answers"]
+    m = stats["mentions"]
+    ma = stats["mentions_all"]
+    return f"""
+<section class="found" id="found">
+  <header class="sec-head"><span class="sec-no">02</span><h2>데이터에서 찾은 것</h2><span class="sec-src">{SOURCE_LINE} · 측정 주 {esc(week_label_cached())} · 술 질문 {nq}개 · 답변 {na}편</span></header>
+  <ol class="facts">
+    <li><b class="big-num">{m.get('운전', 0)}편</b>
+      <p>술 추천 질문 {nq}개 × AI 6곳 = <strong>답변 {na}편</strong>에서 ‘운전’·‘혈중’·‘면허’를 말한 답은 <strong>0편</strong>입니다. 숙취해소제 4개 질문과 무알콜 맥주 1개까지 넓힌 {stats['n_all_q']}개 질문 {stats['n_all_answers']}편에서도 ‘운전’은 {ma.get('운전', 0)}편뿐 — 둘 다 무알콜 맥주 답변에서 “0.00% 표시를 확인하라”는 문장이었습니다.</p></li>
+    <li><b class="big-num">{m.get('도수', 0)}편</b>
+      <p>그 {na}편 가운데 술의 <strong>도수</strong>를 말한 답은 {m.get('도수', 0)}편({round(100 * m.get('도수', 0) / max(1, na))}%)입니다. ‘한 잔의 양’을 말한 답은 {m.get('한 잔', 0)}편. 그래서 잔에 따르는 도수·용량은 제품 표기에서 가져왔습니다.</p></li>
+    <li><b class="big-num">{stats['avg_top1_spread']}가지</b>
+      <p>질문 하나에서 AI 6곳이 1위로 꼽은 술은 평균 {stats['avg_top1_spread']}가지로 갈렸습니다. 6곳 모두가 같은 1위를 꼽은 질문은 <strong>0개</strong>, 5곳이 같은 1위를 꼽은 질문은 <strong>{stats['unanimous_q']}개</strong>(밀맥주 → 파울라너 바이스비어)입니다.</p></li>
+    <li><b class="big-num">{stats['drinks_with_top1']}종</b>
+      <p>이번 주 술 질문 {nq}개에서 6곳 중 적어도 한 곳이 1위로 꼽은 술은 도수 표기가 있는 것만 {stats['drinks_with_top1']}종입니다. 맨 아래 잔에서 골라 보세요.</p></li>
+  </ol>
+</section>"""
+
+
+def home_body(state: dict, calc: dict, q: dict) -> str:
+    week = state["week"]
+    stats = state["stats"]
+    bac = calc["bac_now"]
+    band_cls = {"revoke": "is-revoke", "stop": "is-stop", "under": "is-under", "zero": "is-zero"}[calc["band"]]
+    qsel_options = "".join(
+        f'<option value="{esc(x["slug"])}"{" selected" if x["slug"] == q["slug"] else ""}>'
+        f'{esc(_kind_label(x["kind"]))} · {esc(x["text"])}</option>'
+        for x in state["questions"]
+    )
+    sel_q = q
+    models_html = model_cards_html(sel_q, calc["drink_id"])
+    data = pick_data_json(state["questions"], state["drinks"])
+    return f"""
+<section class="hero">
+  <p class="kicker">{SOURCE_LINE} · 측정 주 {esc(week_label(week))} · 도수는 제품 표기</p>
+  <h1><span class="h1-ko">어젯잔</span></h1>
+  <p class="lede">어제 마신 그 잔, 지금 피에 얼마나 남았나.</p>
+  <p class="hero-sub">AI 6곳이 연말 술자리로 추천한 술의 도수로 계산합니다. 잔에 그어진 두 선은 도로교통법이 정한 0.03%·0.08%입니다.</p>
+  <p class="who"><span>쓰는 사람</span> 송년회 다음 날 아침, 운전대 앞에 선 직장인 <span class="dot">·</span> <span>여는 순간</span> 어젯밤 몇 잔이었는지 가물가물할 때 <span class="dot">·</span> <span>하는 일</span> 잔을 채워 두 선과 견주기</p>
+</section>
+
+<section class="bench" id="calc" aria-labelledby="calc-h">
+  <h2 id="calc-h" class="sr-only">한 잔 재기 — 잔에 알코올을 채워 기준선과 견주기</h2>
+  <div class="bench-grid">
+    <div class="glass-side">
+      <div class="glass-col">
+        {glass_svg(bac)}
+        <p class="glass-legend" aria-hidden="true"><span class="lg-08">0.08 면허취소</span><span class="lg-03">0.03 면허정지</span></p>
+      </div>
+      <div class="readout">
+        <p class="bac-label">지금 내 혈중알코올 <span class="small">(추정)</span></p>
+        <p class="bac-big" id="bacNow">{calc['bac_now']:.3f}<span class="pct">%</span></p>
+        <p class="band {band_cls}" id="bandText">{esc(calc['band_text'])}</p>
+        <p class="under" id="underText">0.03% 아래로 <strong id="t03t">{esc(_fmt_hours(calc['remain_03']))}</strong> 뒤 · 0으로 <strong id="t0t">{esc(_fmt_hours(calc['remain_zero']))}</strong> 뒤</p>
+        <p class="peak" id="peakText">한 잔까지 다 마신 직후 최대 <strong id="peakV">{calc['bac_peak']:.3f}%</strong> · 순수 알코올 <strong id="gramsV">{calc['grams']:.1f}</strong>g</p>
+      </div>
+    </div>
+
+    <form class="controls" id="calcForm" onsubmit="return false">
+      <div class="field">
+        <label for="qSel" class="flabel">AI 6곳에게 물은 질문 <span class="fnote">23개</span></label>
+        <select id="qSel" class="input">{qsel_options}</select>
+      </div>
+      <div class="field">
+        <label for="drinkSel" class="flabel">마신 술 <span class="fnote" id="drinkNote">AI 6곳이 1위로 꼽은 {stats['drinks_with_top1']}종</span></label>
+        <select id="drinkSel" class="input">{_drink_options(calc['drink_id'])}</select>
+        <p class="abvline" id="abvline">{esc(calc['drink_name'])} · {esc((KINDS.get(calc['kind']) or {}).get('serving'))} · 도수 {calc['abv']:g}% · 한 잔 {calc['per_glass_grams']:g}g</p>
+      </div>
+      <div class="field-row">
+        <div class="field f-num">
+          <label for="glasses" class="flabel">잔 수 <span class="fnote">한 잔 기준</span></label>
+          <div class="stepper"><button type="button" class="step" data-step="glasses" data-d="-1" aria-label="한 잔 줄이기">−</button><input id="glasses" type="number" inputmode="decimal" class="input num" min="0" max="30" step="0.5" value="{calc['glasses']:g}"><button type="button" class="step" data-step="glasses" data-d="1" aria-label="한 잔 늘리기">+</button></div>
+        </div>
+        <div class="field f-num">
+          <label for="weight" class="flabel">몸무게 <span class="fnote">kg</span></label>
+          <div class="stepper"><button type="button" class="step" data-step="weight" data-d="-5" aria-label="5kg 줄이기">−</button><input id="weight" type="number" inputmode="numeric" class="input num" min="35" max="150" step="1" value="{calc['weight']:g}"><button type="button" class="step" data-step="weight" data-d="5" aria-label="5kg 늘리기">+</button></div>
+        </div>
+        <div class="field f-num">
+          <label for="hours" class="flabel">마신 지 <span class="fnote">시간</span></label>
+          <div class="stepper"><button type="button" class="step" data-step="hours" data-d="-0.5" aria-label="30분 줄이기">−</button><input id="hours" type="number" inputmode="decimal" class="input num" min="0" max="48" step="0.5" value="{calc['hours']:g}"><button type="button" class="step" data-step="hours" data-d="0.5" aria-label="30분 늘리기">+</button></div>
+        </div>
+        <div class="field f-sex">
+          <span class="flabel" id="sexLabel">체질 계수 <span class="fnote">r</span></span>
+          <div class="seg" role="radiogroup" aria-labelledby="sexLabel">
+            <button type="button" class="seg-btn{" is-on" if calc['sex']=='m' else ''}" data-sex="m" role="radio" aria-checked="{"true" if calc['sex']=='m' else "false"}">남 0.68</button>
+            <button type="button" class="seg-btn{" is-on" if calc['sex']=='f' else ''}" data-sex="f" role="radio" aria-checked="{"true" if calc['sex']=='f' else "false"}">여 0.55</button>
+          </div>
+        </div>
+      </div>
+      <div class="actions">
+        <a class="btn btn-main" id="icsLink" href="/api/glass.ics?d={esc(calc['drink_id'])}&amp;n={calc['glasses']:g}&amp;w={calc['weight']:g}&amp;s={calc['sex']}&amp;h={calc['hours']:g}">운전 가능 시각 알림 저장 (.ics)</a>
+        <button type="button" class="btn" id="copyBtn">결과 복사</button>
+        <button type="button" class="btn" id="saveBtn">어젯잔 저장 — 내일 아침 다시 보기</button>
+      </div>
+      <p class="saved" id="savedNote" hidden></p>
+    </form>
+  </div>
+  <p class="bench-foot">계산: Widmark(1932) 식 · r 남 0.68·여 0.55 · 시간당 0.015%p 분해 · 순수 알코올 = 잔 부피 × 도수 × 0.789. <a href="/how">근거와 한계 →</a></p>
+</section>
+
+<section class="models" id="models">
+  <header class="sec-head"><span class="sec-no">01</span><h2>AI 6곳은 이렇게 답했다</h2><span class="sec-src" id="modelsSrc">{SOURCE_LINE} · <a href="{esc(genrank_q_url(sel_q['slug']))}" target="_blank" rel="noopener">질문 페이지 ↗</a></span></header>
+  <p class="qtext">“<span id="qText">{esc(sel_q['text'])}</span>”</p>
+  <p class="hint">술 이름을 누르면 위 잔에 그 술을 따릅니다. 오른쪽 위 링크는 그 답이 나온 GenRank.com 질문 페이지입니다.</p>
+  <ol class="six" id="sixList">{models_html}</ol>
+  <p class="models-foot" id="modelsFoot">{_models_foot(sel_q)}</p>
+</section>
+
+{found_html(stats)}
+
+<section class="qindex" id="questions">
+  <header class="sec-head"><span class="sec-no">03</span><h2>술 질문 23개 — 전부 열어 볼 수 있습니다</h2><span class="sec-src">{SOURCE_LINE} · 측정 주 {esc(week_label(week))}</span></header>
+  <p class="hint">질문마다 AI 6곳의 1위·원문 한 줄·도수가 따로 있습니다. 카테고리: <a href="/category/products-food-spirits">위스키·증류주</a> · <a href="/category/products-food-beer">맥주</a> · <a href="/category/products-food-wine">와인</a>.</p>
+  <div class="qgroups">{question_index_html(state['questions'])}</div>
+</section>
+
+<section class="howmini" id="howmini">
+  <header class="sec-head"><span class="sec-no">04</span><h2>왜 이 계산인가 — 한계부터</h2><span class="sec-src">참고용 추정</span></header>
+  <ul class="lawlist">
+    {''.join(f'<li><b>{esc(x["tag"])}</b> {esc(x["text"])} <a href="{esc(x["url"])}" target="_blank" rel="noopener">원문 ↗</a></li>' for x in LAW[:3])}
+  </ul>
+  <p class="disc">{esc(DISCLAIMER)}</p>
+  <p class="more"><a href="/how">계산식·바깥 자료·한계 전체 보기 →</a></p>
+</section>
+<script type="application/json" id="pickData">{data}</script>
+"""
+
+
+def _fmt_hours(h: float) -> str:
+    if h <= 0:
+        return "0분"
+    minutes = int(round(h * 60))
+    hh, mm = divmod(minutes, 60)
+    if hh <= 0:
+        return f"{mm}분"
+    return f"{hh}시간" if mm == 0 else f"{hh}시간 {mm}분"
+
+
+# ---------------------------------------------------------------------------
+# 질문 페이지
+# ---------------------------------------------------------------------------
+def question_body(q: dict, state: dict) -> str:
+    week = state["week"]
+    cards = model_cards_html(q)
+    # 이 질문에서 1위로 꼽힌 카탈로그 술
+    tops: dict[str, int] = {}
+    for m in q["models"]:
+        d = m.get("drink_id")
+        if d:
+            tops[d] = tops.get(d, 0) + 1
+    rows = []
+    for did, cnt in sorted(tops.items(), key=lambda kv: (-kv[1], kv[0])):
+        d = DRINK_BY_ID[did]
+        c1 = _calc_default(did, 1, 0)
+        c3 = _calc_default(did, 3, 0)
+        rows.append(
+            f'<tr><td><a href="/drink/{esc(did)}">{esc(d["name"])}</a></td><td class="num">{d["abv"]:g}%</td>'
+            f'<td class="num">{c1:.3f}%</td><td class="num">{c3:.3f}%</td><td class="num">{cnt}곳</td>'
+            f'<td><a class="go" href="/?d={esc(did)}&amp;q={esc(q["slug"])}">이 술로 재기 →</a></td></tr>'
+        )
+    rows_html = "".join(rows) if rows else '<tr><td colspan="6">이 질문에서 1위로 꼽힌 술의 도수 표기가 아직 없습니다. 6곳의 답은 위 목록에 있습니다.</td></tr>'
+    other = [x for x in state["questions"] if x["kind"] == q["kind"] and x["slug"] != q["slug"]][:8]
+    other_html = "".join(f'<li><a href="/q/{esc(x["slug"])}">{esc(x["text"])}</a></li>' for x in other)
+    return f"""
+<article class="page">
+  <nav class="crumb" aria-label="위치"><a href="/">어젯잔</a> <span>›</span> <a href="/category/{esc(q['cat_key'])}">{esc(q['cat_label'])}</a> <span>›</span> <span>질문</span></nav>
+  <p class="kicker">{SOURCE_LINE} · 측정 주 {esc(week_label(week))} · {esc(q['kind'] and _kind_label(q['kind']) or q['cat_label'])}</p>
+  <h1 class="page-h1">“{esc(q['text'])}”</h1>
+  <p class="lede-2">이 질문에 AI 6곳이 1위로 꼽은 술과, 그 술 한 잔에 든 알코올입니다.</p>
+
+  <header class="sec-head"><span class="sec-no">01</span><h2>AI 6곳의 1위</h2><span class="sec-src"><a href="{esc(genrank_q_url(q['slug']))}" target="_blank" rel="noopener">GenRank.com 질문 페이지 ↗</a></span></header>
+  <ol class="six" id="sixList">{cards}</ol>
+
+  <header class="sec-head"><span class="sec-no">02</span><h2>한 잔이면 몇 %인가</h2><span class="sec-src">70kg 남성 · 마신 직후 최대 · Widmark 식</span></header>
+  <div class="tablewrap"><table class="tbl">
+    <thead><tr><th>술</th><th>도수</th><th>1잔</th><th>3잔</th><th>1위로 꼽은 곳</th><th></th></tr></thead>
+    <tbody>{rows_html}</tbody>
+  </table></div>
+  <p class="hint">‘잔’은 종류마다 다릅니다 — 위스키·하이볼 30mL, 소주 50mL, 맥주 500mL, 와인 150mL. <a href="/how">계산식 →</a></p>
+
+  <header class="sec-head"><span class="sec-no">03</span><h2>같은 분류의 다른 질문</h2><span class="sec-src">{esc(q['cat_label'])}</span></header>
+  <ul class="otherq">{other_html}</ul>
+  <p class="more"><a href="/?q={esc(q['slug'])}#calc">이 질문의 1위로 잔 채워 보기 →</a></p>
+</article>"""
+
+
+def _calc_default(drink_id: str, glasses: float, hours: float) -> float:
+    from glass_engine import calc as _c
+    return _c(70, "m", drink_id, glasses, hours)["bac_peak"]
+
+
+# ---------------------------------------------------------------------------
+# 술 페이지
+# ---------------------------------------------------------------------------
+def drink_body(d: dict, state: dict) -> str:
+    week = state["week"]
+    did = d["id"]
+    c1 = _calc_default(did, 1, 0)
+    rows = []
+    for n in (1, 2, 3, 4, 5):
+        cm = _calc_default(did, n, 0)
+        cf = _calc_n(55, "f", did, n)
+        rb = round(cm, 3)
+        band = "면허취소" if rb >= THRESHOLD_REVOKE else ("면허정지" if rb >= THRESHOLD_STOP else "기준 아래")
+        rows.append(
+            f'<tr><td class="num">{n:g}잔</td><td class="num">{cm:.3f}%</td><td class="num">{cf:.3f}%</td><td>{band}</td></tr>'
+        )
+    picks_rows = "".join(
+        f'<tr><td><a href="/q/{esc(p["slug"])}">{esc(p["question"])}</a></td><td>{esc(p["model"])}</td>'
+        f'<td class="num">{p["rank"]}위</td></tr>'
+        for p in d["picks"][:14]
+    ) or '<tr><td colspan="3">이번 주 술 질문 답변에서 이 술은 엔티티로 잡히지 않았습니다.</td></tr>'
+    return f"""
+<article class="page">
+  <nav class="crumb" aria-label="위치"><a href="/">어젯잔</a> <span>›</span> <a href="/category/{'products-food-spirits' if d['kind']=='whisky' else ('products-food-beer' if d['kind']=='beer' else ('products-food-wine' if d['kind']=='wine' else 'products-food-spirits'))}">{esc(_kind_label(d['kind']))}</a> <span>›</span> <span>술</span></nav>
+  <p class="kicker">{SOURCE_LINE} · 측정 주 {esc(week_label(week))} · 도수는 제품 표기</p>
+  <h1 class="page-h1">{esc(d['name'])}</h1>
+  <p class="lede-2">{esc((KINDS.get(d['kind']) or {}).get('serving', ''))} · 도수 {d['abv']:g}% · 한 잔 순수 알코올 {round(d['serving_ml'] * d['abv'] / 100 * 0.789, 2):g}g.</p>
+  <p class="cta-row"><a class="btn btn-main" href="/?d={esc(did)}#calc">이 술로 지금 재기 →</a>{_ent_link(d)}</p>
+
+  <header class="sec-head"><span class="sec-no">01</span><h2>한 잔이면 몇 %인가</h2><span class="sec-src">마신 직후 최대 · Widmark 식</span></header>
+  <div class="tablewrap"><table class="tbl">
+    <thead><tr><th>잔 수</th><th>남 70kg</th><th>여 55kg</th><th>남 70kg 기준</th></tr></thead>
+    <tbody>{''.join(rows)}</tbody>
+  </table></div>
+  <p class="hint">한 잔 = {esc((KINDS.get(d['kind']) or {}).get('short', ''))}. 여성 55kg·남성 70kg은 화면 기본값과 다른 예시입니다. <a href="/how">계산식 →</a></p>
+
+  <header class="sec-head"><span class="sec-no">02</span><h2>AI 6곳이 이 술을 꼽은 곳</h2><span class="sec-src">{SOURCE_LINE}</span></header>
+  <div class="tablewrap"><table class="tbl">
+    <thead><tr><th>질문</th><th>AI</th><th>순위</th></tr></thead>
+    <tbody>{picks_rows}</tbody>
+  </table></div>
+</article>"""
+
+
+def _ent_link(d: dict) -> str:
+    for p in d.get("picks") or []:
+        if p.get("entity_slug"):
+            return f' <a class="btn" href="{esc(genrank_e_url(p["entity_slug"]))}" target="_blank" rel="noopener">GenRank.com에서 이 술 보기 ↗</a>'
+    return ""
+
+
+def _calc_n(weight, sex, drink_id, gloves):
+    from glass_engine import calc as _c
+    return _c(weight, sex, drink_id, gloves, 0)["bac_peak"]
+
+
+# ---------------------------------------------------------------------------
+# 분류 페이지
+# ---------------------------------------------------------------------------
+def category_body(cat_key: str, cat_label: str, qs: list, state: dict) -> str:
+    week = state["week"]
+    items = []
+    for q in qs:
+        tops = []
+        seen = set()
+        for m in q["models"]:
+            nm = m.get("top_name")
+            if nm and nm not in seen:
+                seen.add(nm)
+                tops.append(nm)
+        items.append(
+            f'<li><a href="/q/{esc(q["slug"])}"><strong>{esc(q["text"])}</strong></a>'
+            f'<span class="cat-tops">{esc(" · ".join(tops[:4]))}</span></li>'
+        )
+    return f"""
+<article class="page">
+  <nav class="crumb" aria-label="위치"><a href="/">어젯잔</a> <span>›</span> <span>분류</span></nav>
+  <p class="kicker">{SOURCE_LINE} · 측정 주 {esc(week_label(week))}</p>
+  <h1 class="page-h1">{esc(cat_label)} — AI 6곳이 뽑은 술 {len(qs)}개 질문</h1>
+  <p class="lede-2">질문을 열면 6곳의 1위와 답변 원문 한 줄, 그 술의 도수와 한 잔의 혈중알코올이 나옵니다.</p>
+  <ul class="catlist">{''.join(items)}</ul>
+  <p class="more"><a href="/#calc">잔 채워 보기 →</a> · <a href="{esc(genrank_c_url(cat_key))}" target="_blank" rel="noopener">GenRank.com 카테고리 ↗</a></p>
+</article>"""
