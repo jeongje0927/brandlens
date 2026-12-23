@@ -474,6 +474,31 @@ def question_six_sum(q: dict):
     }
 
 
+def one_glass_stats(st=None):
+    """AI 6곳이 1위로 꼽은 술을 '한 잔'(위스키·하이볼 30mL, 소주 50mL, 맥주 500mL, 와인 150mL) 마셨을 때 —
+    70kg 남성 Widmark 식 기준. GenRank 응답(1위 술 목록) × 제품 도수."""
+    st = st or state()
+    rows = []
+    for d in st["drinks"]:
+        if d.get("top1", 0) > 0:
+            grams = d["serving_ml"] * (d["abv"] / 100.0) * ETHANOL_DENSITY
+            rows.append({
+                "id": d["id"], "name": d["name"], "kind": d["kind"], "abv": d["abv"],
+                "serving_ml": d["serving_ml"], "bac1": bac_from_grams(grams), "top1": d["top1"],
+            })
+    by: dict[str, list] = {}
+    for r in rows:
+        by.setdefault(r["kind"], []).append(r)
+    kinds = {}
+    for k, v in by.items():
+        v.sort(key=lambda x: x["bac1"])
+        kinds[k] = {"n": len(v), "min": v[0], "max": v[-1]}
+    over03 = sorted([r for r in rows if round(r["bac1"], 3) >= 0.03], key=lambda x: -x["bac1"])
+    over08 = [r for r in rows if round(r["bac1"], 3) >= 0.08]
+    return {"n": len(rows), "kinds": kinds, "over03": over03, "over08": over08,
+            "over03_n": len(over03), "over08_n": len(over08)}
+
+
 def top1_abv_stats():
     """이번 주 1위로 꼽힌 술(도수 표기 있는 것)의 도수 분포."""
     st = state()

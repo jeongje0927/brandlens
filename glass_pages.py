@@ -328,9 +328,12 @@ def page_found() -> Response:
     m = st["stats"]["mentions"]
     na = st["stats"]["n_alcohol_answers"]
     nq = st["stats"]["n_alcohol_q"]
-    title = f"데이터에서 찾은 것 — 술 추천 답변 {na}편에서 ‘운전’ {m.get('운전', 0)}편 | 어젯잔"
-    desc = ("GenRank.com 측정 주 " + week_label(st["week"]) + f". 술 질문 {nq}개 × AI 6곳 = 답변 {na}편에서 ‘운전’·‘혈중’·‘면허’를 말한 답 "
-            f"{m.get('운전', 0)}편, 도수를 말한 답 {m.get('도수', 0)}편, 질문별 1위 평균 {st['stats']['avg_top1_spread']}가지. 세는 방법까지 그대로 공개.")
+    from glass_engine import one_glass_stats
+    og = one_glass_stats(st)
+    title = f"데이터에서 찾은 것 — AI 6곳이 꼽은 술 {og['n']}종 중 {og['over03_n']}종은 한 잔에 0.03% 이상 | 어젯잔"
+    desc = ("GenRank.com 측정 주 " + week_label(st["week"]) + f". AI 6곳 1위 술 {og['n']}종의 ‘한 잔’(맥주 500mL·와인 150mL·소주 50mL·위스키 30mL)을 70kg 남성 Widmark 식으로 계산 — "
+            f"한 잔에 면허정지 기준 0.03% 이상 {og['over03_n']}종(최고 {og['over03'][0]['name']} {og['over03'][0]['bac1']:.3f}%), 0.08% 이상 {og['over08_n']}종. "
+            f"답변 {na}편에서 ‘운전’ {m.get('운전', 0)}편·‘도수’ {m.get('도수', 0)}편, 질문별 1위 평균 {st['stats']['avg_top1_spread']}가지.")
     ld = [{
         "@context": "https://schema.org", "@type": "Article", "headline": title, "inLanguage": "ko",
         "description": desc, "url": SITE + "/found",

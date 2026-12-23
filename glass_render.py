@@ -294,25 +294,45 @@ def question_index_html(qs: list) -> str:
 
 def found_html(stats: dict) -> str:
     """'데이터에서 찾은 것' — 모두 이번 주 GenRank 응답에서 센 수."""
+    from glass_engine import one_glass_stats
+    og = one_glass_stats()
     nq = stats["n_alcohol_q"]
     na = stats["n_alcohol_answers"]
     m = stats["mentions"]
     ma = stats["mentions_all"]
+    top = og["over03"][0] if og["over03"] else None
+    kd = og["kinds"]
+    klabel = {"whisky": "위스키·하이볼 30mL", "soju": "소주·증류주 50mL", "beer": "맥주 500mL", "wine": "와인 150mL"}
+    kparts = []
+    for k in ("whisky", "soju", "beer", "wine"):
+        if k in kd:
+            kparts.append(f"{klabel[k]} {kd[k]['n']}종 {kd[k]['min']['bac1']:.3f}~{kd[k]['max']['bac1']:.3f}%")
     return f"""
 <section class="found" id="found">
   <header class="sec-head"><span class="sec-no">02</span><h2>데이터에서 찾은 것</h2><span class="sec-src">{SOURCE_LINE} · 측정 주 {esc(week_label_cached())} · 술 질문 {nq}개 · 답변 {na}편</span></header>
   <ol class="facts">
+    <li><b class="big-num">{og['over03_n']}종</b>
+      <p>AI 6곳이 1위로 꼽은 술 {og['n']}종 가운데 <strong>{og['over03_n']}종</strong>은 ‘한 잔’만으로 70kg 남성의 혈중알코올이 이미 <strong>면허정지 기준 0.03% 이상</strong>입니다 — 맥주 500mL와 와인 150mL. 가장 높은 한 잔은 {esc(top['name'])} {top['abv']:g}% 500mL <strong>{top['bac1']:.3f}%</strong>. 반대로 위스키·하이볼 30mL {kd['whisky']['n']}종은 {kd['whisky']['min']['bac1']:.3f}~{kd['whisky']['max']['bac1']:.3f}%로 기준 아래, 한 잔으로 0.08%를 넘는 술은 {og['over08_n']}종입니다. <span class="muted">({' · '.join(kparts)})</span></p></li>
     <li><b class="big-num">{m.get('운전', 0)}편</b>
       <p>술 추천 질문 {nq}개 × AI 6곳 = <strong>답변 {na}편</strong>에서 ‘운전’·‘혈중’·‘면허’를 말한 답은 <strong>0편</strong>입니다. 숙취해소제 4개 질문과 무알콜 맥주 1개까지 넓힌 {stats['n_all_q']}개 질문 {stats['n_all_answers']}편에서도 ‘운전’은 {ma.get('운전', 0)}편뿐 — 둘 다 무알콜 맥주 답변에서 “0.00% 표시를 확인하라”는 문장이었습니다.</p></li>
     <li><b class="big-num">{m.get('도수', 0)}편</b>
       <p>그 {na}편 가운데 술의 <strong>도수</strong>를 말한 답은 {m.get('도수', 0)}편({round(100 * m.get('도수', 0) / max(1, na))}%)입니다. ‘한 잔의 양’을 말한 답은 {m.get('한 잔', 0)}편. 그래서 잔에 따르는 도수·용량은 제품 표기에서 가져왔습니다.</p></li>
     <li><b class="big-num">{stats['avg_top1_spread']}가지</b>
-      <p>질문 하나에서 AI 6곳이 1위로 꼽은 술은 평균 {stats['avg_top1_spread']}가지로 갈렸습니다. 6곳 모두가 같은 1위를 꼽은 질문은 <strong>0개</strong>, 5곳이 같은 1위를 꼽은 질문은 <strong>{stats['unanimous_q']}개</strong>(밀맥주 → 파울라너 바이스비어)입니다.</p></li>
-    <li><b class="big-num">{stats['drinks_with_top1']}종</b>
-      <p>이번 주 술 질문 {nq}개에서 6곳 중 적어도 한 곳이 1위로 꼽은 술은 도수 표기가 있는 것만 {stats['drinks_with_top1']}종입니다. 맨 아래 잔에서 골라 보세요.</p></li>
+      <p>질문 하나에서 AI 6곳이 1위로 꼽은 술은 평균 {stats['avg_top1_spread']}가지로 갈렸습니다. 6곳 모두가 같은 1위를 꼽은 질문은 <strong>0개</strong>, 5곳이 같은 1위를 꼽은 질문은 <strong>{stats['unanimous_q']}개</strong>(밀맥주 → 파울라너 바이스비어)입니다. 1위로 꼽힌 술은 도수 표기가 있는 것만 {stats['drinks_with_top1']}종.</p></li>
   </ol>
   <p class="more"><a href="/found">발견 4가지의 계산 과정과 질문별 표 전체 보기 →</a> <span class="muted">· 측정 주는 매주 일요일 00:00 KST에 새 주로 바뀌고, 서버가 /runs 를 다시 읽어 새 주 결과로 갱신합니다.</span></p>
 </section>"""
+
+
+def _hero_fact_html() -> str:
+    from glass_engine import one_glass_stats
+    og = one_glass_stats()
+    if not og["n"] or not og["over03"]:
+        return ""
+    top = og["over03"][0]
+    kd = og["kinds"]
+    return (f"AI 6곳이 1위로 꼽은 술 {og['n']}종 중 <b>{og['over03_n']}종</b>은 한 잔에 이미 0.03% 이상(맥주 500mL·와인) — "
+            f"위스키 한 잔(30mL)은 0.025% 아래. 가장 센 한 잔은 {esc(top['name'])} {top['abv']:g}% <b>{top['bac1']:.3f}%</b>.")
 
 
 def home_body(state: dict, calc: dict, q: dict) -> str:
@@ -335,7 +355,7 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
   <p class="lede">어제 마신 그 잔, 지금 피에 얼마나 남았나.</p>
   <p class="hero-sub">AI 6곳이 연말 술자리로 추천한 술의 도수로 계산합니다. 잔에 그어진 두 선은 도로교통법이 정한 0.03%·0.08%입니다.</p>
   <p class="who"><span>쓰는 사람</span> 송년회 다음 날 아침, 운전대 앞에 선 직장인 <span class="dot">·</span> <span>여는 순간</span> 어젯밤 몇 잔이었는지 가물가물할 때 <span class="dot">·</span> <span>하는 일</span> 잔을 채워 두 선과 견주기</p>
-  <p class="hero-fact">술 추천 답변 {stats['n_alcohol_answers']}편에서 ‘운전’을 말한 답 <b>{stats['mentions'].get('운전', 0)}편</b> — 그래서 잔에 도로교통법 기준선을 그렸습니다.</p>
+  <p class="hero-fact">{_hero_fact_html()}</p>
 </section>
 
 <section class="bench" id="calc" aria-labelledby="calc-h">
@@ -618,17 +638,37 @@ def found_body(state: dict) -> str:
     agree_qs = [(qq, _agree(qq)) for qq in qs if _agree(qq)[0] >= 5]
     agree_n = len(agree_qs)
     agree_ex = " · ".join(esc(qq["text"]) + " → " + esc(aa[2]) + f"({aa[0]}곳)" for qq, aa in agree_qs) if agree_qs else "—"
-    from glass_engine import top1_abv_stats, question_six_sum, default_question
+    from glass_engine import top1_abv_stats, question_six_sum, default_question, one_glass_stats
     abv = top1_abv_stats()
+    og = one_glass_stats(state)
+    _klab = {"whisky": "위스키·하이볼 30mL", "soju": "소주·증류주 50mL", "beer": "맥주 500mL", "wine": "와인 150mL"}
+    og_rows = ""
+    for _k in ("whisky", "soju", "beer", "wine"):
+        if _k in og["kinds"]:
+            _v = og["kinds"][_k]
+            _over = sum(1 for r_ in og["over03"] if r_["kind"] == _k)
+            og_rows += (f'<tr><td>{_klab[_k]}</td><td class="num">{_v["n"]}종</td>'
+                        f'<td class="num">{_v["min"]["bac1"]:.3f}% ({esc(_v["min"]["name"])} {_v["min"]["abv"]:g}%) ~ {_v["max"]["bac1"]:.3f}% ({esc(_v["max"]["name"])} {_v["max"]["abv"]:g}%)</td>'
+                        f'<td class="num">{_over}종</td></tr>')
+    og_rows += (f'<tr><td><b>합계</b></td><td class="num"><b>{og["n"]}종</b></td>'
+                f'<td class="num">{min(r_["bac1"] for r_ in og["over03"] + [v["min"] for v in og["kinds"].values()]):.3f}% ~ {og["over03"][0]["bac1"]:.3f}%</td>'
+                f'<td class="num"><b>{og["over03_n"]}종</b></td></tr>')
     ss = question_six_sum(default_question()) if default_question() else None
     return f"""
 <article class="page foundpage">
   <nav class="crumb" aria-label="위치"><a href="/">어젯잔</a> <span>›</span> <span>데이터에서 찾은 것</span></nav>
   <p class="kicker">{SOURCE_LINE} · 측정 주 {esc(week_label(week))} · 술 질문 {nq}개 × AI 6곳 = 답변 {na}편</p>
-  <h1 class="page-h1">술 추천 답변 {na}편에서 ‘운전’을 말한 답은 0편</h1>
-  <p class="lede-2">GenRank.com이 이번 주(측정 주 {esc(week_label(week))}) 잰 술 질문 {nq}개의 6개 모델 답변 원문 {na}편을 그대로 세었습니다. 세는 방법은 한 가지 — 답변 원문(response_text)에 그 단어가 들어 있는지.</p>
+  <h1 class="page-h1">AI 6곳이 1위로 꼽은 술 {og['n']}종 중 {og['over03_n']}종은 한 잔에 이미 면허정지 기준</h1>
+  <p class="lede-2">GenRank.com이 이번 주(측정 주 {esc(week_label(week))}) 잰 술 질문 {nq}개의 6개 모델 답변 원문 {na}편에서 1위로 꼽힌 술을 전부 모아, ‘한 잔’(맥주 500mL·와인 150mL·소주 50mL·위스키 30mL)의 혈중알코올을 70kg 남성 Widmark 식으로 계산했습니다. 술의 도수는 제품 표기입니다.</p>
 
-  <header class="sec-head"><span class="sec-no">01</span><h2>센 것</h2><span class="sec-src">질문 {nq}개 × 6곳 = {na}편</span></header>
+  <header class="sec-head"><span class="sec-no">01</span><h2>AI 6곳 1위 {og['n']}종의 ‘한 잔’</h2><span class="sec-src">70kg 남성 · Widmark 식 · 측정 주 {esc(week_label(week))}</span></header>
+  <div class="tablewrap"><table class="tbl">
+    <thead><tr><th>종류(한 잔)</th><th>1위로 꼽힌 술</th><th>한 잔의 혈중알코올 범위</th><th>0.03% 이상</th></tr></thead>
+    <tbody>{og_rows}</tbody>
+  </table></div>
+  <p class="six-sum">AI 6곳이 1위로 꼽은 술 {og['n']}종 중 <b>{og['over03_n']}종</b>은 한 잔만으로 면허정지 기준 0.03% 이상, 0.08% 이상은 <b>{og['over08_n']}종</b>입니다. 가장 센 한 잔은 {esc(og['over03'][0]['name'])} {og['over03'][0]['abv']:g}% {og['over03'][0]['serving_ml']}mL <b>{og['over03'][0]['bac1']:.3f}%</b>, 가장 약한 한 잔은 {esc(min((v['min'] for v in og['kinds'].values()), key=lambda r: r['bac1'])['name'])} <b>{min((v['min'] for v in og['kinds'].values()), key=lambda r: r['bac1'])['bac1']:.3f}%</b>.</p>
+
+  <header class="sec-head"><span class="sec-no">02</span><h2>센 것</h2><span class="sec-src">질문 {nq}개 × 6곳 = {na}편</span></header>
   <div class="tablewrap"><table class="tbl">
     <thead><tr><th>항목</th><th>값</th><th>세는 방법</th></tr></thead>
     <tbody>
@@ -649,13 +689,13 @@ def found_body(state: dict) -> str:
     </tbody>
   </table></div>
 
-  <header class="sec-head"><span class="sec-no">02</span><h2>질문별로</h2><span class="sec-src">질문 {nq}개 · 측정 주 {esc(week_label(week))}</span></header>
+  <header class="sec-head"><span class="sec-no">03</span><h2>질문별로</h2><span class="sec-src">질문 {nq}개 · 측정 주 {esc(week_label(week))}</span></header>
   <div class="tablewrap"><table class="tbl">
     <thead><tr><th>질문</th><th>6곳이 1위로 꼽은 술(중복 제거)</th><th>가짓수</th><th>‘도수’ 말한 답</th><th>‘운전’ 말한 답</th></tr></thead>
     <tbody>{''.join(rows)}</tbody>
   </table></div>
 
-  <header class="sec-head"><span class="sec-no">03</span><h2>읽는 법과 한계</h2><span class="sec-src">문자열 세기</span></header>
+  <header class="sec-head"><span class="sec-no">04</span><h2>읽는 법과 한계</h2><span class="sec-src">문자열 세기</span></header>
   <ul class="limits">
     <li>‘운전’ 0편은 <b>답변 본문(response_text) 기준</b>입니다. 인용 출처 페이지나 제목은 세지 않았습니다. 동의어(예: 대리운전·숙취운전)를 따로 잡지 않아도 “운전”이라는 글자가 들어 있으면 잡히는 단순한 방법이라, 0편은 “그 글자가 한 번도 안 나왔다”는 뜻입니다.</li>
     <li>‘도수’ {m.get('도수', 0)}편에는 “도수가 낮은 위스키”처럼 퍼센트 없이 지칭한 문장도 포함됩니다.</li>

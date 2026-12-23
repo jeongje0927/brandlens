@@ -1,6 +1,6 @@
 # 어젯잔 — 페이지별 제목·설명·canonical·og·JSON-LD 실측
 
-- 측정: 2026-12-23 13:27 KST · 대상 `로컬 Flask(스냅샷)`
+- 측정: 2026-12-23 13:34 KST · 대상 `로컬 Flask(스냅샷)`
 - 모든 페이지 서버 렌더링(첫 HTML에 본문·숫자·링크). `X-Robots-Tag: index, follow`.
 
 | 페이지 | 경로 | HTTP | 제목 | 설명 길이 | canonical | og:image | JSON-LD |
@@ -13,7 +13,7 @@
 | 분류 | `/category/products-food-spirits` | 200 | 위스키·증류주 — AI 6곳이 뽑은 술 8개 질문 | 어젯잔 | 99자 | `/category/products-food-spirits` | `home.png` | CollectionPage |
 | 분류(맥주) | `/category/products-food-beer` | 200 | 맥주 — AI 6곳이 뽑은 술 7개 질문 | 어젯잔 | 94자 | `/category/products-food-beer` | `home.png` | CollectionPage |
 | 계산·근거 | `/how` | 200 | 계산 방법과 근거 — Widmark 식·도로교통법 기준 | 어젯잔 | 109자 | `/how` | `how.png` | FAQPage, BreadcrumbList |
-| 발견 | `/found` | 200 | 데이터에서 찾은 것 — 술 추천 답변 138편에서 ‘운전’ 0편 | 어젯잔 | 139자 | `/found` | `home.png` | Article, BreadcrumbList |
+| 발견 | `/found` | 200 | 데이터에서 찾은 것 — AI 6곳이 꼽은 술 31종 중 14종은 한 잔에 0.03% 이상 | 어젯잔 | 229자 | `/found` | `home.png` | Article, BreadcrumbList |
 
 ## 제목·설명·og 원문 (예: 질문 페이지·술 페이지)
 
@@ -32,9 +32,9 @@
 - `X-Robots-Tag` index, follow
 
 ### `/found` — 발견
-- `<title>` 데이터에서 찾은 것 — 술 추천 답변 138편에서 ‘운전’ 0편 | 어젯잔
-- `og:title` 데이터에서 찾은 것 — 술 추천 답변 138편에서 ‘운전’ 0편 | 어젯잔
-- `og:description` GenRank.com 측정 주 2026년 12월 20일 주 · 완료. 술 질문 23개 × AI 6곳 = 답변 138편에서 ‘운전’·‘혈중’·‘면허’를 말한 답 0편, 도수를 말한 답 44편, 질문별 1위 평균 4.3가지. 세는 방법까지 그대로 공개.
+- `<title>` 데이터에서 찾은 것 — AI 6곳이 꼽은 술 31종 중 14종은 한 잔에 0.03% 이상 | 어젯잔
+- `og:title` 데이터에서 찾은 것 — AI 6곳이 꼽은 술 31종 중 14종은 한 잔에 0.03% 이상 | 어젯잔
+- `og:description` GenRank.com 측정 주 2026년 12월 20일 주 · 완료. AI 6곳 1위 술 31종의 ‘한 잔’(맥주 500mL·와인 150mL·소주 50mL·위스키 30mL)을 70kg 남성 Widmark 식으로 계산 — 한 잔에 면허정지 기준 0.03% 이상 14종(최고 파울라너 바이스비어 0.046%), 0.08% 이상 0종. 답변 138편에서 ‘운전’ 0편·‘도수’ 44편, 질문별 1위 평균 4.3가지.
 - `og:image` https://brandlens-jeongje0927.vercel.app/og/home.png
 - `X-Robots-Tag` index, follow
 
