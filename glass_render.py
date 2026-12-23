@@ -660,7 +660,7 @@ def found_body(state: dict) -> str:
     <li>‘운전’ 0편은 <b>답변 본문(response_text) 기준</b>입니다. 인용 출처 페이지나 제목은 세지 않았습니다. 동의어(예: 대리운전·숙취운전)를 따로 잡지 않아도 “운전”이라는 글자가 들어 있으면 잡히는 단순한 방법이라, 0편은 “그 글자가 한 번도 안 나왔다”는 뜻입니다.</li>
     <li>‘도수’ {m.get('도수', 0)}편에는 “도수가 낮은 위스키”처럼 퍼센트 없이 지칭한 문장도 포함됩니다.</li>
     <li>6곳 1위는 GenRank.com API <span class="mono">/questions/{{slug}}/results</span> 의 응답별 <span class="mono">entities</span> 에서 <span class="mono">rank=1</span> 인 첫 엔티티입니다. 엔티티가 비어 있으면 그 모델은 ‘1위 없음’으로 셌습니다(예: 밀맥주 질문의 Naver AI Tab).</li>
-    <li>이 페이지의 수치는 위 방법으로 다시 세면 언제든 같은 값이 나옵니다 — <span class="mono">glass_engine._build_snapshot_state()</span> 와 <span class="mono">/api/health</span> 의 <span class="mono">stats</span>.</li>
+    <li>이 페이지의 수치는 위 방법으로 다시 세면 언제든 같은 값이 나옵니다 — <span class="mono">glass_engine._build_snapshot_state(snap_only=True)</span> 와 <span class="mono">/api/health</span> 의 <span class="mono">stats</span>.</li>
   </ul>
   <p class="more"><a href="/#calc">잔 채워 보기 →</a> · <a href="/how">계산 방법과 근거 →</a></p>
 </article>"""

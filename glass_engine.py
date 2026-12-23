@@ -149,18 +149,61 @@ def _load_results(slug: str):
     return genrank_get(f"questions/{slug}/results", {"language": "ko"})
 
 
-def _build_snapshot_state():
-    """술·숙취 질문 묶음 + 6모델 추천 + 통계를 한 번에 만든다 (캐시). 결과 호출은 6개씩 병렬."""
+def _snap(path: str, params=None):
+    """저장해 둔 마지막 성공 API 응답(스냅샷)에서 같은 키를 꺼낸다 — 네트워크를 쓰지 않는다."""
+    try:
+        from snapshot_cache import snapshot_get
+        from urllib.parse import urlencode
+    except Exception:
+        return None
+    pairs = [(k, v) for k, v in (params.items() if isinstance(params, dict) else (params or [])) if v is not None]
+    return snapshot_get(path + "?" + urlencode(pairs))
+
+
+def _snap_week_info():
+    doc = _snap("runs", {"language": "ko", "weeks": 8})
+    if not doc:
+        return None
+    try:
+        return genrank_api.pick_week(doc, "ko")
+    except Exception:
+        return None
+
+
+def _models_from_doc(d):
+    out = {}
+    for m in (d or {}).get("models") or []:
+        out[m.get("model_id")] = {
+            "name": m.get("name"), "provider": m.get("provider"),
+            "weight": m.get("weight"), "model_id": m.get("model_id"),
+        }
+    return out
+
+
+def _build_snapshot_state(snap_only: bool = False, week: dict | None = None):
+    """술·숙취 질문 묶음 + 6모델 추천 + 통계를 한 번에 만든다 (캐시).
+
+    snap_only=False: GenRank.com 에서 지금 읽는다(새 측정 주가 나왔을 때 · 첫 적재).
+    snap_only=True : 저장해 둔 마지막 성공 API 응답(스냅샷)으로 즉시 그린다(네트워크 0회).
+    """
     from concurrent.futures import ThreadPoolExecutor
 
-    week = latest_week("ko")
+    if week is None:
+        week = genrank_api.latest_week("ko") if not snap_only else (_snap_week_info() or {})
     week_start = week.get("week_start")
-    models_meta = _load_models()
+    if snap_only:
+        models_meta = _models_from_doc(_snap("models", {"language": "ko"}))
+        q_loader = lambda ck: ((_snap(f"categories/{ck}/questions", {"language": "ko", "limit": 100}) or {}).get("questions") or [])
+        r_loader = lambda slug: _snap(f"questions/{slug}/results", {"language": "ko"})
+    else:
+        models_meta = _load_models()
+        q_loader = _load_questions
+        r_loader = _load_results
 
     targets = []
     for cat_key, cat_label in CATEGORY_KEYS:
         try:
-            qs = _load_questions(cat_key)
+            qs = q_loader(cat_key)
         except ApiError:
             qs = []
         for q in qs:
@@ -169,7 +212,7 @@ def _build_snapshot_state():
     def _fetch(item):
         cat_key, cat_label, q = item
         try:
-            return item, _load_results(q.get("slug"))
+            return item, r_loader(q.get("slug"))
         except ApiError:
             return item, None
 
@@ -334,20 +377,55 @@ _state_cache = {"t": 0.0, "v": None}
 
 
 def state():
+    """화면 상태 — 300초 캐시.
+
+    1) 매 요청 /runs?language=ko 로 최신 완료 주를 확인한다(1회 호출 · 300초 캐시).
+    2) 그 주가 저장해 둔 API 응답(스냅샷)의 주와 같으면 그 저장 응답으로 즉시 그린다.
+    3) 새 측정 주가 나와 있으면 그 주의 결과를 GenRank.com 에서 다시 읽는다.
+    4) /runs 확인이 안 되면(연결 실패·지연) 저장 응답으로 그리고 화면 맨 위에 안내 배너를 띄운다.
+    """
     import time as _t
     now = _t.time()
     if _state_cache["v"] is not None and now - _state_cache["t"] < 300:
         return _state_cache["v"]
     h0 = genrank_api.SNAPSHOT_HITS["n"]
-    st = _build_snapshot_state()
-    st["snapshot_hits"] = genrank_api.SNAPSHOT_HITS["n"] - h0
-    # 대부분(34건 중 12건 이상)을 스냅샷으로 답했을 때만 "응답 지연" 안내를 띄운다.
-    # 몇 건이 레이트리밋으로 스냅샷을 쓰는 것은 정상 동작이라 안내하지 않는다.
     try:
-        _min_hits = int(os.environ.get("GENRANK_NOTICE_MIN_HITS", "12"))
+        notice_min = int(os.environ.get("GENRANK_NOTICE_MIN_HITS", "12"))
     except Exception:
-        _min_hits = 12
-    st["from_snapshot"] = st["snapshot_hits"] >= _min_hits
+        notice_min = 12
+    force_snap = os.environ.get("GENRANK_SNAPSHOT_ONLY") == "1"
+    snap_week = _snap_week_info()
+    snap_ok = bool(snap_week and snap_week.get("week_start"))
+
+    live_week, live_ok = None, False
+    if not force_snap:
+        try:
+            w = genrank_api.latest_week("ko")
+            live_ok = (genrank_api.SNAPSHOT_HITS["n"] - h0) == 0 and w.get("status") == "completed" and bool(w.get("week_start"))
+            if live_ok:
+                live_week = w
+        except Exception:
+            live_ok = False
+
+    degraded = False
+    if force_snap or not live_ok:
+        degraded = True
+        st = _build_snapshot_state(snap_only=True, week=snap_week)
+        st["served_by"] = "saved API responses (runs 확인 실패 · 안내 배너)"
+    elif snap_ok and live_week["week_start"] == snap_week["week_start"]:
+        st = _build_snapshot_state(snap_only=True, week=live_week)
+        st["served_by"] = "saved API responses + 이번 요청의 /runs 확인"
+    else:
+        try:
+            st = _build_snapshot_state(snap_only=False, week=live_week)
+            st["served_by"] = "live (새 측정 주를 다시 읽음)"
+        except ApiError:
+            degraded = True
+            st = _build_snapshot_state(snap_only=True, week=snap_week)
+            st["served_by"] = "saved API responses (새 주 다시 읽기 실패 · 안내 배너)"
+
+    st["snapshot_hits"] = genrank_api.SNAPSHOT_HITS["n"] - h0
+    st["from_snapshot"] = (degraded or st["snapshot_hits"] >= notice_min) and notice_min < 999
     _state_cache["t"] = now
     _state_cache["v"] = st
     return st

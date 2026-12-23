@@ -205,6 +205,35 @@ _week_cache: dict = {}
 _week_cache_at: dict = {}
 
 
+def pick_week(data: dict, lang="ko"):
+    """ /runs 응답(dict)에서 최신 '완료' 주간 측정 주를 고른다 — 저장 응답에도 같은 규칙을 쓴다."""
+    runs = (data or {}).get("runs") or []
+    completed = [r for r in runs if r.get("scope") == "national" and r.get("status") == "completed" and r.get("week_start")]
+    completed.sort(key=lambda r: r.get("week_start") or "", reverse=True)
+    running = next((r for r in runs if r.get("status") == "running"), None)
+    latest = completed[0] if completed else None
+    if not latest:
+        return None
+    ws = latest["week_start"][:10]
+    d = date.fromisoformat(ws)
+    label = _week_label(ws, lang)
+    return {
+        "week_start": ws,
+        "week_end": (d + timedelta(days=6)).isoformat(),
+        "status": "completed",
+        "status_label": "완료" if lang == "ko" else "completed",
+        "label": label,
+        "label_full": label + (" · 완료" if lang == "ko" else " · completed"),
+        "completed_at": latest.get("completed_at"),
+        "completed_at_kst": _to_kst_str(latest.get("completed_at")),
+        "questions_total": latest.get("questions_total"),
+        "questions_completed": latest.get("questions_completed"),
+        "running": bool(running),
+        "methodology_version": ((data or {}).get("meta") or {}).get("methodology_version"),
+        "source_url": "https://www.genrank.com/api/v2/runs?language=" + lang,
+    }
+
+
 def latest_week(lang="ko") -> dict:
     """GenRank.com /runs?language=ko 에서 최신 '완료' 주간 측정 주를 가져온다."""
     now = time.time()
@@ -213,30 +242,10 @@ def latest_week(lang="ko") -> dict:
     info = None
     try:
         data = genrank_get("runs", {"language": lang, "weeks": 8}, ttl=300)
-        runs = data.get("runs") or []
-        completed = [r for r in runs if r.get("scope") == "national" and r.get("status") == "completed" and r.get("week_start")]
-        completed.sort(key=lambda r: r.get("week_start") or "", reverse=True)
-        running = next((r for r in runs if r.get("status") == "running"), None)
-        latest = completed[0] if completed else None
-        if latest:
-            ws = latest["week_start"][:10]
-            d = date.fromisoformat(ws)
-            label = _week_label(ws, lang)
-            info = {
-                "week_start": ws,
-                "week_end": (d + timedelta(days=6)).isoformat(),
-                "status": "completed",
-                "status_label": "완료" if lang == "ko" else "completed",
-                "label": label,
-                "label_full": label + (" · 완료" if lang == "ko" else " · completed"),
-                "completed_at": latest.get("completed_at"),
-                "completed_at_kst": _to_kst_str(latest.get("completed_at")),
-                "questions_total": latest.get("questions_total"),
-                "questions_completed": latest.get("questions_completed"),
-                "running": bool(running),
-                "methodology_version": (data.get("meta") or {}).get("methodology_version"),
-                "source_url": "https://www.genrank.com/api/v2/runs?language=" + lang,
-            }
+        info = pick_week(data, lang)
+        if info is None:
+            info = None
+        runs = []
     except ApiError:
         info = None
     if not info:

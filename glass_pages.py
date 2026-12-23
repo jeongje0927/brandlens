@@ -405,6 +405,14 @@ def api_health(_args) -> Response:
             "week_status": st["week"].get("status"), "questions": len(st["questions"]),
             "drinks_in_catalog": len(DRINKS), "drinks_with_top1": st["stats"]["drinks_with_top1"],
             "stats": st["stats"]["mentions"], "source": "GenRank.com API v2",
+            "served_by": st.get("served_by"), "from_snapshot": bool(st.get("from_snapshot")),
+            "snapshot_hits": st.get("snapshot_hits"),
+            "endpoints": [
+                "GET /api/v2/runs?language=ko&weeks=8",
+                "GET /api/v2/models?language=ko",
+                "GET /api/v2/categories/{key}/questions?language=ko&limit=100",
+                "GET /api/v2/questions/{slug}/results?language=ko",
+            ],
         }
         r = Response(json.dumps(payload, ensure_ascii=False), status=200, mimetype="application/json; charset=utf-8")
     except ApiError as e:

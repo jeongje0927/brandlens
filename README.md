@@ -23,7 +23,7 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
 - 선택 환경변수: `PORT`(기본 8000), `GENRANK_CACHE_TTL`(기본 1800초), `GENRANK_API_BASE`, `GENRANK_TIMEOUT`(기본 15초).
 - 업스트림이 429·5xx·연결 실패면 **마지막 성공 응답 스냅샷**(`snapshot_data.py`, 34키)으로 같은 화면을 냅니다.
   스냅샷 갱신: `GENRANK_API_KEY=... python3 tools/build_snapshot.py` (확인: `python3 tools/build_snapshot.py --stats`).
-- 오프라인 점검(업스트림 차단 + 스냅샷): `GENRANK_API_BASE=http://127.0.0.1:9/api/v2 GENRANK_API_KEY=offline-snapshot python3 app.py`
+- 오프라인 점검(업스트림 차단 + 스냅샷): `GENRANK_API_BASE=http://127.0.0.1:9/api/v2 GENRANK_API_KEY=offline-snapshot python3 app.py` — 이 모드에서는 `/runs` 확인이 실패하므로 지연 안내 배너가 함께 보입니다. `GENRANK_SNAPSHOT_ONLY=1` 이면 `/runs` 확인 없이 저장 응답만으로 그립니다. 배너 없이 화면 배치를 잴 때는 `GENRANK_NOTICE_MIN_HITS=9999`.
 - 링크 검증: `python3 tools/verify_links.py --offline` → `link_check_report.md`
 - 화면 폭 실측: `python3 tools/phone_audit.py http://127.0.0.1:8000` → `docs/phone-check.md` (폭 7종 × 페이지 6개 = 42회)
 - 페이지별 SEO 실측: `python3 tools/seo_dump.py` → `docs/seo-check.md`
@@ -40,8 +40,14 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
 
 호출은 전부 `genrank_api.genrank_get()` 한 곳을 지납니다(ETag 캐시 + stale-if-error 스냅샷). API 키는 서버 밖으로 나가지 않습니다.
 
-**갱신**: 화면 캐시는 300초입니다. 300초가 지나면 `runs?language=ko&weeks=8` 을 다시 읽어 최신 완료 주(`week_start`)를 확인하고, 새 주가 나와 있으면 그 주의 `/questions/{slug}/results` 를 다시 읽습니다(`glass_engine.state()`). 스냅샷(`snapshot_data.py`)은 `tools/build_snapshot.py` 로 같은 경로에서 갱신합니다.
-**응답이 늦거나 한도에 이르면**: 34건 중 12건 이상이 스냅샷 폴백이면 화면 맨 위에 「지금 GenRank.com 응답이 늦거나 호출 한도에 이르러, 마지막 성공 응답(측정 주 …)으로 보여 드립니다.」 배너(`p.notice`)가 뜹니다(몇 건의 429는 정상 동작이라 배너 없이 스냅샷으로 답합니다). 질문이 하나도 없으면 “이번 주 GenRank.com 응답이 아직 비어 있습니다” 안내(503), 주소가 없으면 404 안내 페이지.
+**응답을 저장해 두고 쓰고, 새 주가 나오면 다시 읽습니다** (`glass_engine.state()`, 화면 상태 캐시 300초):
+1. 매 요청 `GET /api/v2/runs?language=ko&weeks=8` **1회**로 최신 완료 측정 주(`week_start`)를 확인합니다(이 호출도 300초 캐시).
+2. 그 주가 저장해 둔 마지막 성공 API 응답(`snapshot_data.py`, 34키 — 실제 API 응답을 gzip+base64 로 그대로 보관)의 주와 같으면 **저장 응답으로 즉시** 그립니다(네트워크 0회, 로컬 촬영 첫 화면 0.5초대).
+3. **새 측정 주가 나와 있으면** 그 주의 `models`·`categories/{key}/questions`·`questions/{slug}/results` 를 GenRank.com 에서 다시 읽어(`snap_only=False`, 6개씩 병렬) 다시 그리고, 다음에는 그 응답을 저장해 씁니다(`GENRANK_API_KEY=... python3 tools/build_snapshot.py`).
+4. `/runs` 확인이 안 되면(연결 실패·지연·한도) 저장 응답으로 그리며, 화면 맨 위에 「지금 GenRank.com 응답이 늦거나 호출 한도에 이르러, 마지막 성공 응답(측정 주 …)으로 보여 드립니다. 응답이 돌아오면 새 값으로 바뀝니다.」 배너(`p.notice`)를 띄웁니다. 34건 중 12건 이상이 스냅샷 폴백으로 답한 경우에도 같은 배너를 띄웁니다.
+5. 질문이 하나도 없으면 “이번 주 GenRank.com 응답이 아직 비어 있습니다” 안내(503), 없는 주소는 404 안내.
+
+`/api/health` 에 현재 `served_by`(“saved API responses + 이번 요청의 /runs 확인” / “live (새 측정 주를 다시 읽음)” / “saved API responses (runs 확인 실패 · 안내 배너)”) · `from_snapshot` · `snapshot_hits` · `week_start` · 4개 엔드포인트를 그대로 노출합니다.
 
 ---
 
@@ -210,7 +216,8 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
 - SEO 실측(페이지별 제목·설명 길이·canonical·og·JSON-LD) → `docs/seo-check.md`.
 - 「어젯잔 저장」 → 질문 없는 `/` 재방문 실측 → `docs/revisit-check.md`.
 - 상호작용: 술 선택 → 0.056%→0.022%→(8잔)0.074%→(여)0.099%, 질문 변경 → “맛있는 레드 와인 추천해 줘” · 기본 잔·6잔 합계 갱신, 저장 → `/` 재방문 시 불러오기 동작(0.133%).
-- 지연 안내: `GENRANK_API_BASE=http://127.0.0.1:9/api/v2 GENRANK_API_KEY=offline-snapshot` 으로 돌리면 스냅샷 34건 → 맨 위 지연 안내 배너가 뜨고 같은 화면을 냄.
+- 지연 안내: `GENRANK_API_BASE=http://127.0.0.1:9/api/v2 GENRANK_API_KEY=offline-snapshot` 으로 돌리면 `/runs` 확인 실패 → 맨 위 지연 안내 배너가 뜨고 같은 화면을 냄(`/api/health` `served_by` = “saved API responses (runs 확인 실패 · 안내 배너)”).
+- 응답 저장·갱신: 실 API 모드에서 `/` 첫 요청 0.58초 · API 호출 1회(`/runs`) · `snapshot_hits 0` · 배너 없음(`served_by` = “saved API responses + 이번 요청의 /runs 확인”). 스냅샷 주를 지난 주로 바꿔 새-주 경로를 실측하면 34건을 다시 읽어 4.06초 · 23개 질문 · `served_by` = “live (새 측정 주를 다시 읽음)”.
 - 키 점검: 저장소 전체에서 `grk_` 0건. 스냅샷 34키(질문 28·분류 4·models·runs).
 - GenRank.com 링크 형식 확인(브라우저): `/ko-kr/q/food-spirits-best-highball`, `/ko-kr/e/산토리-가쿠빈`, `/ko-kr/c/products-food-spirits` 열림.
 
