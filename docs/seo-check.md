@@ -1,6 +1,6 @@
 # 어젯잔 — 페이지별 제목·설명·canonical·og·JSON-LD 실측
 
-- 측정: 2026-12-23 14:18 KST · 대상 `로컬 Flask(스냅샷)`
+- 측정: 2026-12-23 14:34 KST · 대상 `로컬 Flask(스냅샷)`
 - 모든 페이지 서버 렌더링(첫 HTML에 본문·숫자·링크). `X-Robots-Tag: index, follow`.
 
 | 페이지 | 경로 | HTTP | 제목 | 설명 길이 | canonical | og:image | JSON-LD |

@@ -195,6 +195,8 @@
         hi = (hi == null) ? b : Math.max(hi, b);
         var on = (m.drink_id === drinkSel.value) ? " is-on" : "";
         var label = m.model_name + " 1위 " + (m.top_name || "—") + " " + d.abv + "% 한 잔 " + b3.toFixed(3) + "% — 이 술로 내 잔 채우기";
+        var srcHref = m.top_slug ? ("https://www.genrank.com/ko-kr/e/" + encodeURIComponent(m.top_slug)) : ("https://www.genrank.com/ko-kr/q/" + encodeURIComponent(q.slug));
+        var srcTxt = m.top_slug ? "GenRank.com에서 이 술 ↗" : "GenRank.com 질문 ↗";
         html += '<li class="mg" data-model="' + esc(m.model_id) + '">' +
                 '<button type="button" class="mg-btn' + on + '" data-drink="' + esc(m.drink_id) + '" aria-label="' + esc(label) + '">' +
                 '<span class="mg-model">' + model + '</span>' + mgSvg(b, String(i)) +
@@ -202,15 +204,19 @@
                 '<span class="mg-abv">' + d.abv + '% · ' + d.serving_ml + 'mL</span>' +
                 '<span class="mg-bac">' + b3.toFixed(3) + '%</span>' +
                 (b3 >= T_STOP ? '<span class="mg-chip is-over">0.03% 이상</span>' : '<span class="mg-chip">0.03% 미만</span>') +
-                '</button></li>';
+                '</button>' +
+                '<a class="mg-src" href="' + esc(srcHref) + '" target="_blank" rel="noopener">' + srcTxt + '</a></li>';
       } else {
         var label2 = m.model_name + " 1위 " + (m.top_name || "—") + " — 도수 미등록";
+        var srcHref2 = m.top_slug ? ("https://www.genrank.com/ko-kr/e/" + encodeURIComponent(m.top_slug)) : ("https://www.genrank.com/ko-kr/q/" + encodeURIComponent(q.slug));
+        var srcTxt2 = m.top_slug ? "GenRank.com에서 이 술 ↗" : "GenRank.com 질문 ↗";
         html += '<li class="mg" data-model="' + esc(m.model_id) + '">' +
                 '<div class="mg-btn mg-btn-static" aria-label="' + esc(label2) + '">' +
                 '<span class="mg-model">' + model + '</span>' + mgSvg(null, String(i)) +
                 '<span class="mg-drink">' + nm + '</span>' +
                 '<span class="mg-abv mg-abv-none">도수 미등록</span>' +
-                '<span class="mg-bac mg-bac-none">—</span></div></li>';
+                '<span class="mg-bac mg-bac-none">—</span></div>' +
+                '<a class="mg-src" href="' + esc(srcHref2) + '" target="_blank" rel="noopener">' + srcTxt2 + '</a></li>';
       }
     }
     el.innerHTML = html;
@@ -250,8 +256,10 @@
         if (counts[key] > bn) { bn = counts[key]; best = disp[key]; }
       }
       var ag = bn >= 2 ? ("6곳 중 " + bn + "곳이 " + best + eulreul(best) + " 1위로 꼽았습니다.") : "6곳의 1위가 모두 갈렸습니다.";
-      noteEl.textContent = ag + " 질문을 바꾸면 여섯 잔과 아래 ‘내 잔’이 함께 바뀝니다.";
+      noteEl.textContent = ag + " 질문을 바꾸면 여섯 잔과 내 잔이 함께 바뀝니다.";
     }
+    var qline = document.getElementById("qlineText");
+    if (qline) qline.textContent = q.text;
   }
 
   /* ---- 입력 이벤트 ---- */

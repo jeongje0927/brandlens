@@ -1,6 +1,6 @@
 # 어젯잔 — 링크·페이지 검증 기록
 
-- 생성: 2026-12-23 14:24 KST · 대상: 로컬 Flask + 스냅샷 폴백
+- 생성: 2026-12-23 14:34 KST · 대상: 로컬 Flask + 스냅샷 폴백
 - 사이트맵 페이지 **60개** (전부 HTTP 200: 예)
 - 화면에 실린 GenRank.com 개별 링크 **115개** — 질문(q) 23 · 엔티티(e) 89 · 카테고리(c) 3
 - 내부 링크 **62개** (200 아니면: 0개)
@@ -9,66 +9,66 @@
 
 | 경로 | HTTP | 바이트 |
 |---|---|---|
-| `/` | 200 | 90,214 |
-| `/how` | 200 | 9,353 |
-| `/found` | 200 | 24,676 |
-| `/category/products-food-spirits` | 200 | 5,761 |
-| `/category/products-food-beer` | 200 | 5,332 |
-| `/category/products-food-wine` | 200 | 5,740 |
-| `/q/food-spirits-best-bourbon` | 200 | 10,882 |
-| `/q/food-spirits-best-gift` | 200 | 11,397 |
-| `/q/food-spirits-best-highball` | 200 | 11,294 |
-| `/q/food-spirits-best-single-malt-2` | 200 | 10,687 |
-| `/q/food-spirits-transactional-gift` | 200 | 10,443 |
-| `/q/whiskeys-beginners-ko` | 200 | 11,201 |
-| `/q/whiskeys-offer-value-money-ko` | 200 | 10,970 |
-| `/q/food-spirits-best-soju` | 200 | 9,688 |
-| `/q/beers-offer-value-money-ko` | 200 | 9,946 |
-| `/q/food-beer-best-convenience-store-beer` | 200 | 10,759 |
-| `/q/food-beer-best-dark-beer` | 200 | 9,848 |
-| `/q/food-beer-best-general` | 200 | 11,220 |
-| `/q/food-beer-best-general-2` | 200 | 9,892 |
-| `/q/food-beer-best-lager` | 200 | 10,506 |
-| `/q/food-beer-best-wheat-beer` | 200 | 9,804 |
-| `/q/budget-friendly-wines-ko` | 200 | 10,474 |
-| `/q/food-wine-best-general` | 200 | 10,753 |
-| `/q/food-wine-best-red-wine` | 200 | 10,444 |
-| `/q/food-wine-best-sparkling-wine` | 200 | 10,157 |
-| `/q/food-wine-best-white-wine` | 200 | 10,197 |
-| `/q/food-wine-best-wine-gift` | 200 | 10,435 |
-| `/q/food-wine-best-wine-pairing-2` | 200 | 9,728 |
-| `/q/wines-beginners-ko` | 200 | 9,165 |
-| `/drink/guinness-draught` | 200 | 7,836 |
-| `/drink/asahi-super-dry` | 200 | 7,614 |
-| `/drink/cass-fresh` | 200 | 6,941 |
-| `/drink/paulaner-weissbier` | 200 | 7,575 |
-| `/drink/hwayo-25` | 200 | 6,668 |
-| `/drink/johnnie-black` | 200 | 7,625 |
-| `/drink/glenfiddich-12` | 200 | 7,043 |
-| `/drink/suntory-kakubin` | 200 | 6,971 |
-| `/drink/ardbeg-10` | 200 | 6,760 |
-| `/drink/montes-classic-cs` | 200 | 6,719 |
-| `/drink/balvenie-doublewood-12` | 200 | 7,015 |
-| `/drink/wild-turkey-101` | 200 | 7,664 |
-| `/drink/makers-mark` | 200 | 7,409 |
-| `/drink/casillero-del-diablo-cs` | 200 | 7,415 |
-| `/drink/laphroaig-10` | 200 | 6,798 |
-| `/drink/buffalo-trace` | 200 | 6,792 |
-| `/drink/montes-alpha-cs` | 200 | 6,786 |
-| `/drink/corona-extra` | 200 | 6,346 |
-| `/drink/terra` | 200 | 7,094 |
-| `/drink/glenmorangie-10` | 200 | 7,009 |
-| `/drink/ballantines-finest` | 200 | 7,380 |
-| `/drink/heineken` | 200 | 7,105 |
-| `/drink/jim-beam-white` | 200 | 6,915 |
-| `/drink/talisker-10` | 200 | 6,942 |
-| `/drink/tsingtao` | 200 | 6,520 |
-| `/drink/johnnie-blue` | 200 | 7,150 |
-| `/drink/blue-moon` | 200 | 6,683 |
-| `/drink/chivas-12` | 200 | 6,512 |
-| `/drink/pilsner-urquell` | 200 | 6,506 |
-| `/drink/michelob-ultra` | 200 | 6,388 |
-| `/drink/suntory-toki` | 200 | 6,258 |
+| `/` | 200 | 91,675 |
+| `/how` | 200 | 9,492 |
+| `/found` | 200 | 24,815 |
+| `/category/products-food-spirits` | 200 | 5,900 |
+| `/category/products-food-beer` | 200 | 5,471 |
+| `/category/products-food-wine` | 200 | 5,879 |
+| `/q/food-spirits-best-bourbon` | 200 | 11,021 |
+| `/q/food-spirits-best-gift` | 200 | 11,536 |
+| `/q/food-spirits-best-highball` | 200 | 11,433 |
+| `/q/food-spirits-best-single-malt-2` | 200 | 10,826 |
+| `/q/food-spirits-transactional-gift` | 200 | 10,582 |
+| `/q/whiskeys-beginners-ko` | 200 | 11,340 |
+| `/q/whiskeys-offer-value-money-ko` | 200 | 11,109 |
+| `/q/food-spirits-best-soju` | 200 | 9,827 |
+| `/q/beers-offer-value-money-ko` | 200 | 10,085 |
+| `/q/food-beer-best-convenience-store-beer` | 200 | 10,898 |
+| `/q/food-beer-best-dark-beer` | 200 | 9,987 |
+| `/q/food-beer-best-general` | 200 | 11,359 |
+| `/q/food-beer-best-general-2` | 200 | 10,031 |
+| `/q/food-beer-best-lager` | 200 | 10,645 |
+| `/q/food-beer-best-wheat-beer` | 200 | 9,943 |
+| `/q/budget-friendly-wines-ko` | 200 | 10,613 |
+| `/q/food-wine-best-general` | 200 | 10,892 |
+| `/q/food-wine-best-red-wine` | 200 | 10,583 |
+| `/q/food-wine-best-sparkling-wine` | 200 | 10,296 |
+| `/q/food-wine-best-white-wine` | 200 | 10,336 |
+| `/q/food-wine-best-wine-gift` | 200 | 10,574 |
+| `/q/food-wine-best-wine-pairing-2` | 200 | 9,867 |
+| `/q/wines-beginners-ko` | 200 | 9,304 |
+| `/drink/guinness-draught` | 200 | 7,975 |
+| `/drink/asahi-super-dry` | 200 | 7,753 |
+| `/drink/cass-fresh` | 200 | 7,080 |
+| `/drink/paulaner-weissbier` | 200 | 7,714 |
+| `/drink/hwayo-25` | 200 | 6,807 |
+| `/drink/johnnie-black` | 200 | 7,764 |
+| `/drink/glenfiddich-12` | 200 | 7,182 |
+| `/drink/suntory-kakubin` | 200 | 7,110 |
+| `/drink/ardbeg-10` | 200 | 6,899 |
+| `/drink/montes-classic-cs` | 200 | 6,858 |
+| `/drink/balvenie-doublewood-12` | 200 | 7,154 |
+| `/drink/wild-turkey-101` | 200 | 7,803 |
+| `/drink/makers-mark` | 200 | 7,548 |
+| `/drink/casillero-del-diablo-cs` | 200 | 7,554 |
+| `/drink/laphroaig-10` | 200 | 6,937 |
+| `/drink/buffalo-trace` | 200 | 6,931 |
+| `/drink/montes-alpha-cs` | 200 | 6,925 |
+| `/drink/corona-extra` | 200 | 6,485 |
+| `/drink/terra` | 200 | 7,233 |
+| `/drink/glenmorangie-10` | 200 | 7,148 |
+| `/drink/ballantines-finest` | 200 | 7,519 |
+| `/drink/heineken` | 200 | 7,244 |
+| `/drink/jim-beam-white` | 200 | 7,054 |
+| `/drink/talisker-10` | 200 | 7,081 |
+| `/drink/tsingtao` | 200 | 6,659 |
+| `/drink/johnnie-blue` | 200 | 7,289 |
+| `/drink/blue-moon` | 200 | 6,822 |
+| `/drink/chivas-12` | 200 | 6,651 |
+| `/drink/pilsner-urquell` | 200 | 6,645 |
+| `/drink/michelob-ultra` | 200 | 6,527 |
+| `/drink/suntory-toki` | 200 | 6,397 |
 
 ## GenRank.com 링크 (화면에 나온 것)
 

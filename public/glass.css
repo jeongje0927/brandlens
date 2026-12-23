@@ -289,6 +289,9 @@ main { display: block; }
 
 @media (max-width: 600px) {
   .api-note { display: none; }
+  .hero-sub { display: none; }
+  .who { margin-top: 6px; padding-top: 6px; }
+  .hero-fact-row { margin-top: 2px; line-height: 1.5; }
   .hero { padding-top: 6px; }
   .hero-fact { font-size: 12px; margin-top: 4px; }
   .revisit-note { font-size: 11px; }
@@ -346,3 +349,11 @@ main { display: block; }
   .tablewrap .tbl { min-width: 560px; }
   .foundpage .tablewrap .tbl { min-width: 760px; }
 }
+
+/* v10.1 — 여섯 잔 항목에 GenRank 링크 · 질문 줄 */
+.mg { display: flex; flex-direction: column; }
+.mg-src { display: block; font-family: var(--mono); font-size: 11px; color: var(--muted); text-decoration: none; border-top: 1px dotted var(--rule-strong); padding: 5px 4px 6px; text-align: center; }
+.mg-src:hover { color: var(--red); }
+.qline { font-size: 13.5px; color: var(--ink-2); }
+.qline b { font-family: var(--serif); font-size: 17px; font-weight: 700; color: var(--ink); }
+.qline-edit { font-family: var(--mono); font-size: 11px; margin-left: 6px; white-space: nowrap; }

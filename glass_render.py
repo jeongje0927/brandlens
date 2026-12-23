@@ -235,6 +235,8 @@ def sixglass_section(q: dict, state: dict) -> str:
             bac_txt = f'{gl["bac1"]:.3f}%'
             chip = '<span class="mg-chip is-over">0.03% 이상</span>' if gl["over03"] else '<span class="mg-chip">0.03% 미만</span>'
             label = f'{esc(r["model_name"])} 1위 {esc(r["top_name"])} {gl["abv"]:g}% 한 잔 {bac_txt} — 이 술로 내 잔 채우기'
+            src = genrank_e_url(r["top_slug"]) if r.get("top_slug") else genrank_q_url(q["slug"])
+            src_txt = "GenRank.com에서 이 술 ↗" if r.get("top_slug") else "GenRank.com 질문 ↗"
             items.append(
                 f'<li class="mg" data-model="{esc(r["model_id"])}">'
                 f'<button type="button" class="mg-btn" data-drink="{esc(did)}" aria-label="{esc(label)}">'
@@ -242,10 +244,13 @@ def sixglass_section(q: dict, state: dict) -> str:
                 f'{svg}'
                 f'<span class="mg-drink">{top_name}</span>'
                 f'<span class="mg-abv">{abv}</span>'
-                f'<span class="mg-bac">{bac_txt}</span>{chip}</button></li>'
+                f'<span class="mg-bac">{bac_txt}</span>{chip}</button>'
+                f'<a class="mg-src" href="{esc(src)}" target="_blank" rel="noopener">{src_txt}</a></li>'
             )
         else:
             label = f'{esc(r["model_name"])} 1위 {esc(r.get("top_name") or "—")} — 도수 미등록'
+            src = genrank_e_url(r["top_slug"]) if r.get("top_slug") else genrank_q_url(q["slug"])
+            src_txt = "GenRank.com에서 이 술 ↗" if r.get("top_slug") else "GenRank.com 질문 ↗"
             items.append(
                 f'<li class="mg" data-model="{esc(r["model_id"])}">'
                 f'<div class="mg-btn mg-btn-static" aria-label="{esc(label)}">'
@@ -253,25 +258,20 @@ def sixglass_section(q: dict, state: dict) -> str:
                 f'{svg}'
                 f'<span class="mg-drink">{top_name}</span>'
                 f'<span class="mg-abv mg-abv-none">도수 미등록</span>'
-                f'<span class="mg-bac mg-bac-none">—</span></div></li>'
+                f'<span class="mg-bac mg-bac-none">—</span></div>'
+                f'<a class="mg-src" href="{esc(src)}" target="_blank" rel="noopener">{src_txt}</a></li>'
             )
-    qsel_options = "".join(
-        f'<option value="{esc(x["slug"])}"{" selected" if x["slug"] == q["slug"] else ""}>'
-        f'{esc(_kind_label(x["kind"]))} · {esc(x["text"])}</option>'
-        for x in state["questions"]
-    )
     return f"""
 <section class="sixglass" id="compare" aria-labelledby="compare-h">
-  <header class="sec-head"><span class="sec-no">01</span><h2 id="compare-h">AI 6곳이 짠 그대로 마시면 — 같은 질문, 여섯 개의 잔</h2><span class="sec-src">{SOURCE_LINE} · 측정 주 {esc(week_label(week))}</span></header>
+  <header class="sec-head"><span class="sec-no">01</span><h2 id="compare-h">AI 6곳이 짠 그대로 마시면 — 같은 질문, 여섯 개의 잔</h2><span class="sec-src">{SOURCE_LINE} · <a href="{esc(genrank_q_url(q["slug"]))}" target="_blank" rel="noopener">질문 페이지 ↗</a> · 측정 주 {esc(week_label(week))}</span></header>
   <div class="qbar">
-    <label for="qSel" class="flabel">AI 6곳에게 물은 질문 <span class="fnote">23개</span></label>
-    <select id="qSel" class="input">{qsel_options}</select>
-    <p class="qbar-note" id="qbarNote">{esc(_agree_sentence(q))} 질문을 바꾸면 여섯 잔과 아래 ‘내 잔’이 함께 바뀝니다.</p>
+    <p class="qline">질문 <b id="qlineText">{esc(q["text"])}</b> <a class="qline-edit" href="#qSel">질문 바꾸기 ↑</a></p>
+    <p class="qbar-note" id="qbarNote">{esc(_agree_sentence(q))} 질문을 바꾸면 여섯 잔과 내 잔이 함께 바뀝니다.</p>
   </div>
   <ol class="mgrid" id="sixGlasses" aria-label="AI 6곳이 1위로 꼽은 술을 한 잔씩 따른 여섯 잔 — 70kg 남성 기준">{''.join(items)}</ol>
   <p class="mg-sum" id="sixGlassesSum">{_six_sum_line(g)}</p>
   <p class="mg-flip" id="sixGlassesFlip">{_six_flip(q, g)}</p>
-  <p class="hint">잔 하나를 누르면 그 모델이 1위로 꼽은 술로 아래 ‘내 잔’을 채웁니다. 눈금은 0~0.10%, 가로 점선은 도로교통법 0.03%(면허정지) · 0.08%(면허취소). 70kg 남성 · Widmark 식 · 마신 직후 최대.</p>
+  <p class="hint">잔 하나를 누르면 그 모델이 1위로 꼽은 술로 위 ‘내 잔’을 채웁니다. 눈금은 0~0.10%, 가로 점선은 도로교통법 0.03%(면허정지) · 0.08%(면허취소). 70kg 남성 · Widmark 식 · 마신 직후 최대. 잔 아래 링크는 그 답이 나온 GenRank.com 엔티티·질문 페이지입니다.</p>
 </section>"""
 
 
@@ -523,17 +523,20 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
     models_html = model_cards_html(sel_q, calc["drink_id"])
     data = pick_data_json(state["questions"], state["drinks"])
     six_section = sixglass_section(sel_q, state)
+    qsel_options = "".join(
+        f'<option value="{esc(x["slug"])}"{" selected" if x["slug"] == sel_q["slug"] else ""}>'
+        f'{esc(_kind_label(x["kind"]))} · {esc(x["text"])}</option>'
+        for x in state["questions"]
+    )
     return f"""
 <section class="hero">
   <p class="kicker">{SOURCE_LINE} · 측정 주 {esc(week_label(week))} · 도수는 제품 표기</p>
   <h1><span class="h1-ko">어젯잔</span></h1>
   <p class="lede">어제 마신 그 잔, 지금 피에 얼마나 남았나.</p>
-  <p class="hero-sub">AI 6곳이 연말 술자리로 추천한 술을 한 잔씩 나란히 따르고(여섯 개의 잔), 내 잔은 도로교통법이 정한 0.03%·0.08% 두 선과 견줍니다.</p>
-  <p class="who"><span>쓰는 사람</span> 송년회 다음 날 아침, 운전대 앞에 선 직장인 <span class="dot">·</span> <span>여는 순간</span> 어젯밤 몇 잔이었는지 가물가물할 때 <span class="dot">·</span> <span>하는 일</span> AI 6곳의 한 잔을 나란히 보고, 내 잔을 두 선과 견주기</p>
+  <p class="hero-sub">AI 6곳이 연말 술자리로 추천한 술의 도수로 내 잔을 채워 도로교통법 0.03%·0.08% 두 선과 견주고, 바로 아래에서 AI 6곳의 한 잔을 여섯 개의 잔으로 나란히 봅니다.</p>
+  <p class="who"><span>쓰는 사람</span> 송년회 다음 날 아침, 운전대 앞에 선 직장인 <span class="dot">·</span> <span>여는 순간</span> 어젯밤 몇 잔이었는지 가물가물할 때 <span class="dot">·</span> <span>하는 일</span> 잔을 채워 두 선과 견주기 · 여섯 잔 나란히 보기</p>
   <p class="hero-fact">{_hero_fact_html(state)}</p>
 </section>
-
-{six_section}
 
 <section class="bench" id="calc" aria-labelledby="calc-h">
   <h2 id="calc-h" class="sr-only">내 잔 재기 — 잔에 알코올을 채워 기준선과 견주기</h2>
@@ -554,6 +557,10 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
     </div>
 
     <form class="controls" id="calcForm" onsubmit="return false">
+      <div class="field">
+        <label for="qSel" class="flabel">AI 6곳에게 물은 질문 <span class="fnote">23개</span></label>
+        <select id="qSel" class="input">{qsel_options}</select>
+      </div>
       <div class="field">
         <label for="drinkSel" class="flabel">마신 술 <span class="fnote" id="drinkNote">AI 6곳이 1위로 꼽은 {stats['drinks_with_top1']}종 · 전체 59종</span></label>
         <select id="drinkSel" class="input">{_drink_options(calc['drink_id'])}</select>
@@ -591,6 +598,8 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
   </div>
   <p class="bench-foot">계산: Widmark(1932) 식 · r 남 0.68·여 0.55 · 시간당 0.015%p 분해 · 순수 알코올 = 잔 부피 × 도수 × 0.789. <a href="/how">근거와 한계 →</a></p>
 </section>
+
+{six_section}
 
 <section class="models" id="models">
   <header class="sec-head"><span class="sec-no">02</span><h2>AI 6곳은 이렇게 답했다</h2><span class="sec-src" id="modelsSrc">{SOURCE_LINE} · <a href="{esc(genrank_q_url(sel_q['slug']))}" target="_blank" rel="noopener">질문 페이지 ↗</a></span></header>
