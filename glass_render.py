@@ -505,20 +505,26 @@ def found_html(stats: dict, state: dict | None = None) -> str:
 
 
 def _hero_fact_html(st=None) -> str:
-    from glass_engine import non_drink_top1, six_glass_summary
+    from glass_engine import citation_stats, non_drink_top1, six_glass_summary
     s6 = six_glass_summary(st)
     nd = non_drink_top1(st)
+    cs = citation_stats(st)
     if not s6["n_ge08"]:
         return ""
     mx = s6["max"]
     ans = st["stats"]["n_alcohol_answers"] if st else 138
     drive = st["stats"]["mentions"].get("운전", 0) if st else 0
+    cs_by = {b["model"]: b for b in cs["by_model"]}
+    nb = cs_by.get("Naver AI Briefing") or {"naver_pct": 0}
     return (
         f'<span class="hero-fact-row"><span class="hf-no">발견 1</span>AI 6곳이 1위로 꼽은 술을 한 잔씩만 따라 마셔도, '
         f'도수 표기가 있는 1위만 더해 질문 {s6["n"]}개 중 <b>{s6["n_ge08"]}개</b>가 <b>0.08%</b>(면허취소) 이상 — '
         f'최고는 ‘{esc(mx["text"])}’ <b>{mx["total_bac"]:.3f}%</b>(0.03% 아래로 {_fmt_hours(mx["hours_to_03"])}).</span>'
         f'<span class="hero-fact-row"><span class="hf-no">발견 2</span>술을 묻는 답변 {ans}편에서 ‘운전’·‘혈중’·‘면허’ '
         f'<b>{drive}편</b>. 1위 엔티티 {nd["n_top1"]}개 중 <b>{nd["n"]}개</b>는 술이 아니라 위스키잔·안주·밀키트·편의점·술집이었습니다.</span>'
+        f'<span class="hero-fact-row"><span class="hf-no">발견 3</span>AI가 술을 고를 때 인용한 출처 <b>{cs["citations"]}건</b> 중 '
+        f'<b>{cs["naver_total"]}건({cs["naver_pct"]}%)</b>이 네이버 블로그·카페 — Naver AI Briefing {nb["naver_pct"]}%·Naver AI Tab {next((b["naver_pct"] for b in cs["by_model"] if b["model"] == "Naver AI Tab"), 0)}%, '
+        f'Claude·Gemini·GPT는 0건.</span>'
     )
 
 
@@ -541,8 +547,9 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
   <p class="kicker">{SOURCE_LINE} · 측정 주 {esc(week_label(week))} · 도수는 제품 표기</p>
   <h1><span class="h1-ko">어젯잔</span></h1>
   <p class="lede">어제 마신 그 잔, 지금 피에 얼마나 남았나.</p>
-  <p class="hero-sub">AI 6곳이 연말 술자리로 추천한 술의 도수로 내 잔을 채워 도로교통법 0.03%·0.08% 두 선과 견줍니다.</p>
-  <p class="who"><span>쓰는 사람</span> 송년회 다음 날 아침, 운전대 앞에 선 직장인 <span class="dot">·</span> <span>여는 순간</span> 어젯밤 몇 잔이었는지 가물가물할 때</p>
+  <p class="hero-sub">AI 6곳이 연말 술자리로 추천한 술의 도수로 내 잔을 채워 도로교통법 0.03%·0.08% 두 선과 견주고, 바로 아래에서 AI 6곳의 한 잔을 여섯 개의 잔으로 나란히 봅니다.</p>
+  <p class="who"><span>쓰는 사람</span> 송년회 다음 날 아침, 운전대 앞에 선 직장인 <span class="dot">·</span> <span>여는 순간</span> 어젯밤 몇 잔이었는지 가물가물할 때 <span class="dot">·</span> <span>하는 일</span> 잔을 채워 두 선과 견주기 · 여섯 잔 나란히 보기</p>
+  <p class="hero-fact">{_hero_fact_html(state)}</p>
 </section>
 
 <section class="bench" id="calc" aria-labelledby="calc-h">

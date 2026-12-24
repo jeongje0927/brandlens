@@ -1,6 +1,6 @@
 # 어젯잔 — 디자인 규칙 코드 점검 (design-audit)
 
-- 점검: 2026-12-24 12:50 KST · `python3 tools/design_audit.py`
+- 점검: 2026-12-24 13:06 KST · `python3 tools/design_audit.py`
 - 대상: `public/glass.css` · `public/glass.js` · `glass_render.py` · `glass_pages.py` 및 서버 렌더 HTML `/` `/found` `/how` `/design` `/q/food-spirits-best-highball`
 
 | 심사 조건 | 코드에서 센 값 | 결과 |

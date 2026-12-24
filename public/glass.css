@@ -372,3 +372,10 @@ main { display: block; }
   .design-sample { flex-direction: column; gap: 12px; }
   .design-sample .glass-col { width: 130px; }
 }
+
+/* v12 — 히어로 발견 세 줄이 390 첫 화면(844px) 안에 들어오도록 */
+@media (max-width: 600px) {
+  .hero-fact { font-size: 11.5px; line-height: 1.44; margin-top: 4px; }
+  .hero-fact-row { line-height: 1.44; margin-top: 1px; }
+  .hero .who { margin-top: 4px; padding-top: 4px; }
+}
