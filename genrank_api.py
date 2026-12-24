@@ -242,6 +242,11 @@ def latest_week(lang="ko") -> dict:
     info = None
     try:
         data = genrank_get("runs", {"language": lang, "weeks": 8}, ttl=300)
+        try:  # 새 주를 실제 응답으로 받았으면 메모리 스냅샷도 그 주로 갱신한다(새 주 자동 갱신)
+            from snapshot_cache import remember as _remember
+            _remember("runs?" + urlencode({"language": lang, "weeks": 8}), data)
+        except Exception:
+            pass
         info = pick_week(data, lang)
         if info is None:
             info = None

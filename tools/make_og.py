@@ -128,6 +128,46 @@ def main():
          ("도로교통법 제44조④(0.03%) · 시행규칙 별표 28(정지·취소) · 제148조의2③(처벌)", 22, MUTED)],
     ).save(os.path.join(OUT_DIR, "how.png")); n += 1
 
+    # 발견 (/found) — 이번 주 숫자로
+    try:
+        s6 = ge.six_glass_summary(st)
+        nd = ge.non_drink_top1(st)
+        cs = ge.citation_stats(st)
+        mx = s6["max"]
+        base_card(
+            f"어젯잔 · 데이터에서 찾은 것 · {wk}",
+            ["데이터에서 찾은 것"],
+            [(f"AI 6곳의 1위를 한 잔씩 다 따르면 질문 {s6['n']}개 중 {s6['n_ge08']}개가 면허취소 0.08% 이상 — 최고 {mx['total_bac']:.3f}%", 25, INK2),
+             (f"1위 {nd['n_top1']}개 중 {nd['n']}개는 술이 아니다 · 인용 출처 {cs['citations']}건 중 {cs['naver_total']}건({cs['naver_pct']}%)이 네이버 블로그·카페", 21, MUTED)],
+            title_size=64,
+        ).save(os.path.join(OUT_DIR, "found.png")); n += 1
+    except Exception as e:  # pragma: no cover
+        print("found.png skipped:", e)
+
+    # 디자인 노트 (/design)
+    base_card(
+        "어젯잔 · 디자인 노트",
+        ["디자인 노트"],
+        [("종이 #F4F0E6 · 먹 #1C1A17 · 호박 #C8862A — 세 가지 뜻만", 27, INK2),
+         ("그라데이션 0 · 그림자 0 · 둥근 모서리 0 · 이모지 0 — public/glass.css", 22, MUTED)],
+    ).save(os.path.join(OUT_DIR, "design.png")); n += 1
+
+    # 분류 3개 (/category/{key})
+    for key, lbl in (("products-food-spirits", "위스키·증류주"), ("products-food-beer", "맥주"), ("products-food-wine", "와인")):
+        qs = [q for q in st["questions"] if q.get("cat_key") == key]
+        tops = []
+        for q in qs:
+            for m in q["models"]:
+                nm = m.get("top_name")
+                if nm and nm not in tops:
+                    tops.append(nm)
+        base_card(
+            f"어젯잔 · {wk}",
+            [lbl],
+            [(f"AI 6곳이 1위로 꼽은 술 — 질문 {len(qs)}개", 28, INK2),
+             (" · ".join(tops[:5]) + (" …" if len(tops) > 5 else ""), 22, MUTED)],
+        ).save(os.path.join(OUT_DIR, f"cat-{key}.png")); n += 1
+
     for q in st["questions"]:
         tops = []
         for m in q["models"]:

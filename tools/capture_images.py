@@ -37,6 +37,9 @@ async def main():
         await page.screenshot(path=os.path.join(APP, "preview_found_390.png"))
         await page.goto(BASE + "/q/food-spirits-best-highball", wait_until="networkidle")
         await page.screenshot(path=os.path.join(APP, "preview_q_390.png"))
+        await page.goto(BASE + "/design", wait_until="networkidle")
+        await page.screenshot(path=os.path.join(IMG, "design-390.png"))
+        await page.screenshot(path=os.path.join(APP, "preview_design_390.png"))
         await ctx.close()
 
         # ---- 1440×900 (데스크톱) ----
@@ -59,6 +62,9 @@ async def main():
         await page.screenshot(path=os.path.join(APP, "preview_how_1440.png"))
         await page.goto(BASE + "/category/products-food-spirits", wait_until="networkidle")
         await page.screenshot(path=os.path.join(APP, "preview_cat_1440.png"))
+        await page.goto(BASE + "/design", wait_until="networkidle")
+        await page.screenshot(path=os.path.join(IMG, "design-1440.png"))
+        await page.screenshot(path=os.path.join(APP, "preview_design_1440.png"))
         await ctx.close()
 
         # ---- 「어젯잔 저장」 → 질문 없는 / 재방문 (390) ----

@@ -21,8 +21,8 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 
 from genrank_api import ApiError
 from glass_pages import (
-    api_calc, api_health, api_ics, error_page, page_category, page_drink, page_found, page_home,
-    page_how, page_question, robots_txt, sitemap_xml,
+    api_calc, api_health, api_ics, api_refresh, error_page, page_category, page_design, page_drink, page_found,
+    page_home, page_how, page_question, robots_txt, sitemap_xml,
 )
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -77,6 +77,7 @@ def _handle_500(_err):
 API_ROUTES = {
     "health": api_health,
     "calc": api_calc,
+    "refresh": api_refresh,
     "glass.ics": api_ics,
 }
 
@@ -104,6 +105,8 @@ def _dispatch_page(page: str):
         return page_how()
     if page == "found":
         return page_found()
+    if page == "design":
+        return page_design()
     if page == "robots":
         return robots_txt()
     if page == "sitemap":
@@ -156,6 +159,11 @@ def found_route():
     return page_found()
 
 
+@app.route("/design", methods=["GET"])
+def design_route():
+    return page_design()
+
+
 @app.route("/q/<slug>", methods=["GET"])
 def q_page_route(slug):
     return page_question(slug)
@@ -198,6 +206,8 @@ def catch_all(path):
         return page_how()
     if path == "found":
         return page_found()
+    if path == "design":
+        return page_design()
     segs = path.strip("/").split("/")
     if len(segs) == 2 and segs[0] == "q":
         return page_question(segs[1])

@@ -357,3 +357,18 @@ main { display: block; }
 .qline { font-size: 13.5px; color: var(--ink-2); }
 .qline b { font-family: var(--serif); font-size: 17px; font-weight: 700; color: var(--ink); }
 .qline-edit { font-family: var(--mono); font-size: 11px; margin-left: 6px; white-space: nowrap; }
+
+/* v11 — 디자인 노트 (/design): 실제로 쓰는 색·부품을 그대로 보여 준다 */
+.swatches { display: grid; gap: 8px; margin: 10px 0 4px; }
+.swatches li { display: flex; align-items: center; gap: 10px; font-size: 14px; flex-wrap: wrap; }
+.sw { display: inline-block; width: 34px; height: 24px; border: 1px solid var(--ink); flex: none; }
+.design-sample { display: flex; gap: 24px; align-items: flex-start; border: 1px solid var(--rule-strong); background: var(--paper-3); padding: 16px; }
+.design-sample .glass-col { flex: none; width: 170px; }
+.design-sample .glass { width: 100%; height: auto; display: block; }
+.sample-readout { flex: 1; min-width: 0; }
+.design-sample .btn { pointer-events: none; }
+.design-sample .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 600px) {
+  .design-sample { flex-direction: column; gap: 12px; }
+  .design-sample .glass-col { width: 130px; }
+}

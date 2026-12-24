@@ -16,6 +16,7 @@ import threading
 import os
 import time
 import unicodedata
+from datetime import datetime, timedelta, timezone
 
 import genrank_api
 from genrank_api import ApiError, genrank_get, latest_week
@@ -124,11 +125,23 @@ def _kind_of(text: str) -> str:
     return "other"
 
 
+def _remember_live(path: str, params=None, d=None):
+    """새 주를 GenRank.com 에서 다시 읽은 응답을 메모리 스냅샷에 저장한다(다음 요청은 네트워크 없이)."""
+    try:
+        from snapshot_cache import remember
+        from urllib.parse import urlencode
+        pairs = [(k, v) for k, v in (params.items() if isinstance(params, dict) else (params or [])) if v is not None]
+        remember(path + "?" + urlencode(pairs), d)
+    except Exception:
+        pass
+
+
 def _load_models():
     try:
         d = genrank_get("models", {"language": "ko"})
     except ApiError:
         return {}
+    _remember_live("models", {"language": "ko"}, d)
     out = {}
     for m in d.get("models") or []:
         out[m.get("model_id")] = {
@@ -141,12 +154,17 @@ def _load_models():
 
 
 def _load_questions(cat_key: str):
-    d = genrank_get(f"categories/{cat_key}/questions", {"language": "ko", "limit": 100})
+    params = {"language": "ko", "limit": 100}
+    d = genrank_get(f"categories/{cat_key}/questions", params)
+    _remember_live(f"categories/{cat_key}/questions", params, d)
     return d.get("questions") or []
 
 
 def _load_results(slug: str):
-    return genrank_get(f"questions/{slug}/results", {"language": "ko"})
+    params = {"language": "ko"}
+    d = genrank_get(f"questions/{slug}/results", params)
+    _remember_live(f"questions/{slug}/results", params, d)
+    return d
 
 
 def _snap(path: str, params=None):
@@ -390,6 +408,16 @@ def _build_snapshot_state(snap_only: bool = False, week: dict | None = None):
 
 _state_cache = {"t": 0.0, "v": None}
 
+# 새 측정 주 자동 갱신 기록 — /api/health 와 /api/refresh 가 그대로 노출한다.
+KST = timezone(timedelta(hours=9))
+AUTO_REFRESH_CRON = {"path": "/api/refresh", "schedule": "20 15 * * *", "utc": "매일 15:20 UTC", "kst": "매일 00:20 KST"}
+REFRESH_LOG = {"last_check_at": None, "last_live_week": None, "last_refresh_week": None,
+               "last_refresh_at": None, "last_action": None}
+
+
+def _now_kst() -> str:
+    return datetime.now(KST).isoformat(timespec="seconds")
+
 
 def state():
     """화면 상태 — 300초 캐시.
@@ -441,9 +469,64 @@ def state():
 
     st["snapshot_hits"] = genrank_api.SNAPSHOT_HITS["n"] - h0
     st["from_snapshot"] = (degraded or st["snapshot_hits"] >= notice_min) and notice_min < 999
+    REFRESH_LOG["last_check_at"] = _now_kst()
+    if live_ok and live_week:
+        REFRESH_LOG["last_live_week"] = live_week.get("week_start")
+    if st["served_by"].startswith("live"):
+        REFRESH_LOG["last_refresh_week"] = (live_week or {}).get("week_start")
+        REFRESH_LOG["last_refresh_at"] = REFRESH_LOG["last_check_at"]
+        REFRESH_LOG["last_action"] = "새 측정 주를 다시 읽어 화면과 저장 응답을 갱신함"
+    elif degraded:
+        REFRESH_LOG["last_action"] = "runs 확인 실패 — 저장 응답(측정 주 " + str((snap_week or {}).get("week_start")) + ")으로 그림"
+    else:
+        REFRESH_LOG["last_action"] = "저장 응답이 최신 주와 같음 — 네트워크 없이 저장 응답으로 그림"
     _state_cache["t"] = now
     _state_cache["v"] = st
     return st
+
+
+def refresh_now():
+    """새 측정 주 확인을 지금 즉시 한다 — /api/refresh (Vercel Cron 매일 00:20 KST) 가 부른다.
+
+    state() 캐시를 비우고 다시 확인한다: 완료된 최신 주가 저장 응답의 주와 다르면
+    그 주의 models·questions·results 를 GenRank.com 에서 다시 읽어 화면과 메모리 저장 응답을 갱신한다.
+    """
+    _state_cache["t"] = 0.0
+    _state_cache["v"] = None
+    try:  # /runs 확인 캐시(300초)도 비워 지금 GenRank.com 에 물어본다
+        genrank_api._week_cache.clear()
+        genrank_api._week_cache_at.clear()
+    except Exception:
+        pass
+    st = state()
+    return auto_refresh_info(st, refreshed=None)
+
+
+def auto_refresh_info(st=None, refreshed=None) -> dict:
+    st = st or state()
+    snap_week = _snap_week_info() or {}
+    try:
+        from snapshot_cache import overrides_count
+        ov = overrides_count()
+    except Exception:
+        ov = None
+    info = {
+        "cron": AUTO_REFRESH_CRON,
+        "snapshot_week": snap_week.get("week_start"),
+        "served_week": st["week"].get("week_start"),
+        "served_by": st.get("served_by"),
+        "from_snapshot": bool(st.get("from_snapshot")),
+        "live_week": REFRESH_LOG.get("last_live_week"),
+        "last_check_at": REFRESH_LOG.get("last_check_at"),
+        "last_refresh_week": REFRESH_LOG.get("last_refresh_week"),
+        "last_refresh_at": REFRESH_LOG.get("last_refresh_at"),
+        "last_action": REFRESH_LOG.get("last_action"),
+        "remembered_snapshots": ov,
+        "new_week_pending": bool(REFRESH_LOG.get("last_live_week") and snap_week.get("week_start") and REFRESH_LOG.get("last_live_week") != snap_week.get("week_start")),
+    }
+    if refreshed is not None:
+        info["refreshed"] = refreshed
+    return info
 
 
 def bac_from_grams(grams: float, weight: float = 70.0, sex: str = "m") -> float:
@@ -486,6 +569,56 @@ def question_six_sum(q: dict):
     return {
         "picks": picks, "known": len(known), "total_models": len(picks),
         "total_grams": round(total, 2), "total_bac": bac_from_grams(total),
+    }
+
+
+NAVER_BLOG_DOMAINS = ("blog.naver.com", "m.blog.naver.com", "cafe.naver.com")
+
+
+def citation_stats(st=None):
+    """AI 6곳이 술을 추천하며 단 출처(citations)를 센다 — GenRank.com 응답의 citations 를 그대로 읽는다.
+
+    반환: 답변 수 · 출처가 있는 답 · 출처 건수 · 도메인 수 · 네이버 블로그·카페 건수(도메인별) · 모델별 · 상위 도메인.
+    """
+    st = st or state()
+    n_ans = 0
+    n_ans_cit = 0
+    n_cit = 0
+    dom: dict[str, int] = {}
+    naver_dom: dict[str, int] = {}
+    by: dict[str, dict] = {}
+    for q in st["questions"]:
+        for m in q["models"]:
+            n_ans += 1
+            cs = [c for c in (m.get("citations") or []) if c]
+            if cs:
+                n_ans_cit += 1
+            b = by.setdefault(m.get("model_name") or "?", {"model": m.get("model_name") or "?", "answers": 0,
+                                                           "with_citation": 0, "citations": 0, "naver": 0})
+            b["answers"] += 1
+            if cs:
+                b["with_citation"] += 1
+            for c in cs:
+                n_cit += 1
+                dom[c] = dom.get(c, 0) + 1
+                b["citations"] += 1
+                if c in NAVER_BLOG_DOMAINS:
+                    b["naver"] += 1
+                    naver_dom[c] = naver_dom.get(c, 0) + 1
+    naver_total = sum(naver_dom.values())
+    models = sorted(by.values(), key=lambda x: (-x["citations"], x["model"]))
+    for b in models:
+        b["naver_pct"] = round(100.0 * b["naver"] / b["citations"], 1) if b["citations"] else 0.0
+    top = sorted(dom.items(), key=lambda kv: (-kv[1], kv[0]))
+    return {
+        "answers": n_ans, "answers_with_citation": n_ans_cit, "citations": n_cit,
+        "unique_domains": len(dom),
+        "naver_total": naver_total,
+        "naver_pct": round(100.0 * naver_total / n_cit, 1) if n_cit else 0.0,
+        "naver_domains": sorted(naver_dom.items(), key=lambda kv: -kv[1]),
+        "by_model": models,
+        "top_domains": top[:12],
+        "top_domain": ({"domain": top[0][0], "n": top[0][1]} if top else None),
     }
 
 

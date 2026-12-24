@@ -28,6 +28,7 @@ SAMPLES = [
     ("/category/products-food-beer", "분류(맥주)"),
     ("/how", "계산·근거"),
     ("/found", "발견"),
+    ("/design", "디자인 노트"),
 ]
 
 
@@ -100,8 +101,46 @@ def main():
     L.append(f"- `/sitemap.xml`: HTTP {st} · URL **{len(locs)}개** — " + " · ".join(f"{k} {v}" for k, v in c.items()))
     st2, rb, _ = fetch("/robots.txt")
     L.append(f"- `/robots.txt`: HTTP {st2}\n```\n{rb.strip()}\n```")
-    L.append("\n- og 그림: 페이지별 PNG 56장 (`public/og/` · home·how·질문 23·술 31). 페이지마다 `og:image` 절대 주소·`og:image:width=1200`·`og:image:height=630`.")
-    L.append("- JSON-LD: 홈 WebApplication + BreadcrumbList · 질문 QAPage + BreadcrumbList · 술 BreadcrumbList · 분류 CollectionPage · /how FAQPage + BreadcrumbList · /found Article + BreadcrumbList.")
+    L.append("\n- og 그림: 페이지별 PNG 61장 (`public/og/` · home·how·found·design·분류 3·질문 23·술 31). 페이지마다 `og:image` 절대 주소·`og:image:width=1200`·`og:image:height=630`.")
+    L.append("- JSON-LD: 홈 WebApplication + BreadcrumbList · 질문 QAPage + BreadcrumbList · 술 BreadcrumbList · 분류 CollectionPage · /how FAQPage + BreadcrumbList · /found Article + BreadcrumbList · /design WebPage + BreadcrumbList.")
+
+    # ---- 전수 점검: 사이트맵의 모든 URL을 하나하나 열어 페이지마다 제목·설명·canonical·og:image 가 따로 있는지 ----
+    SITE = "https://brandlens-jeongje0927.vercel.app"
+    allrows = []
+    for u in locs:
+        p = u.replace(SITE, "") or "/"
+        st_, h_, hd_ = fetch(p)
+        t_ = (re.search(r"<title>(.*?)</title>", h_) or [None, ""])[1]
+        d_ = (re.search(r'name="description" content="(.*?)"', h_) or [None, ""])[1]
+        c_ = (re.search(r'rel="canonical" href="(.*?)"', h_) or [None, ""])[1]
+        o_ = (re.search(r'property="og:image" content="(.*?)"', h_) or [None, ""])[1]
+        rob_ = hd_.get("X-Robots-Tag") or hd_.get("x-robots-tag") or ""
+        allrows.append(dict(path=p, st=st_, title=t_, desc=d_, canon=c_, og=o_, robots=rob_))
+    og_file_ok = None
+    if not base:
+        og_dir = os.path.join(APP_DIR, "public", "og")
+        og_file_ok = sum(1 for r in allrows if r["og"].startswith(SITE + "/og/") and os.path.isfile(os.path.join(og_dir, r["og"].split("/og/")[-1])))
+    ut = len({r["title"] for r in allrows})
+    ud = len({r["desc"] for r in allrows})
+    uc = len({r["canon"] for r in allrows})
+    uo = len({r["og"] for r in allrows})
+    ok_status = sum(1 for r in allrows if r["st"] == 200)
+    ok_robots = sum(1 for r in allrows if "index" in r["robots"])
+    ok_canon = sum(1 for r in allrows if r["canon"] == SITE + (r["path"] if r["path"] != "/" else "/"))
+    ok_len = sum(1 for r in allrows if 10 <= len(r["desc"]) <= 300 and len(r["title"]) <= 120)
+    L.append("\n## 전수 점검 — 사이트맵 URL " + str(len(locs)) + "개 하나하나\n")
+    L.append("| 점검 | 결과 |")
+    L.append("|---|---|")
+    L.append(f"| HTTP 200 | {ok_status}/{len(allrows)} |")
+    L.append(f"| 페이지마다 다른 `<title>` | 서로 다른 제목 **{ut}/{len(allrows)}** |")
+    L.append(f"| 페이지마다 다른 meta description | 서로 다른 설명 **{ud}/{len(allrows)}** (10~300자 {ok_len}/{len(allrows)}) |")
+    L.append(f"| 페이지마다 자기 주소 canonical | {ok_canon}/{len(allrows)} |")
+    L.append(f"| 페이지마다 다른 og:image | 서로 다른 그림 **{uo}/{len(allrows)}**" + (f" · PNG 파일 존재 {og_file_ok}/{len(allrows)}" if og_file_ok is not None else "") + " |")
+    L.append(f"| `X-Robots-Tag: index, follow` | {ok_robots}/{len(allrows)} |")
+    L.append("\n| 경로 | 제목 | 설명 | og:image |")
+    L.append("|---|---|---|---|")
+    for r in allrows:
+        L.append(f"| `{r['path']}` | {r['title']} | {len(r['desc'])}자 | `{r['og'].split('/og/')[-1]}` |")
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     open(OUT, "w", encoding="utf-8").write("\n".join(L))
     print("wrote", OUT, "rows", len(rows))

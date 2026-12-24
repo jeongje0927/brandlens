@@ -1,9 +1,10 @@
-# 어젯잔 — AI 6곳이 짠 그대로 마시면? 어제 마신 그 잔, 지금 피에 얼마나 남았나
+# 어젯잔 — 어제 마신 그 잔, 지금 피에 얼마나 남았나
 
-**같은 술 질문 하나에 AI 6곳(Claude Haiku 5.5 · Gemini 3.5 Flash-Lite · GPT-6 Luna · Google AI Overviews · Naver AI Tab · Naver AI Briefing)이 1위로 꼽은 술을 한 잔씩, 여섯 개의 눈금 잔에 나란히 따르는 화면.**
-각 잔의 높이는 **GenRank.com 응답의 1위 술 × 제품 도수**로 정해지고, 0.03%(면허정지)·0.08%(면허취소) 두 점선을 여섯 잔이 가로로 함께 가릅니다. 잔을 누르면 그 술로 **내 잔**을 채워 어제 마신 그 잔이 지금 피에 얼마나 남았는지 견줍니다. 출처: **GenRank.com** (측정 주 2026-12-20).
+**송년회 다음 날 아침, 운전대 앞에 선 직장인이 여는 화면.** 어젯밤 마신 술의 도수로 **내 잔**을 채워 지금 내 혈중알코올을 도로교통법 0.03%(면허정지)·0.08%(면허취소) 두 선과 견줍니다 — 0.03% 아래로 내려가는 시각을 `.ics` 알림으로 저장하고, 「어젯잔 저장」으로 다음 날 아침 다시 열면 흐른 시간만큼 빠진 값을 먼저 보여 줍니다.
 
-> **이번 주 데이터에서 나온 것** — ① AI 6곳의 1위를 한 잔씩 다 따르면, 도수 표기가 있는 1위만 더해도 **질문 23개 중 12개가 0.08%(면허취소) 이상**(최고 ‘밀맥주 맛있는 거 추천해 줘’ **0.228%**, 0.03% 아래로 13시간 12분). ② 1위 엔티티 **122개 중 6개는 술이 아니라** 위스키잔 2 · 맥주 안주 스낵 1 · 맥주 양조 밀키트 1 · 편의점 1 · 술집 1. ③ 술을 묻는 답변 138편에서 ‘운전’·‘혈중’·‘면허’ **0편**. ④ 한 잔에 이미 0.03% 이상인 술 **31종 중 14종**. → [`/found`](https://brandlens-jeongje0927.vercel.app/found)
+그 술은 어디서 왔나: 같은 술 질문 하나에 AI 6곳(Claude Haiku 5.5 · Gemini 3.5 Flash-Lite · GPT-6 Luna · Google AI Overviews · Naver AI Tab · Naver AI Briefing)이 1위로 꼽은 술을 한 잔씩 **여섯 개의 눈금 잔**에 따르면 잔마다 높이가 **GenRank.com 응답의 1위 술 × 제품 도수**로 정해지고, 두 점선이 여섯 잔을 가로로 가릅니다. 잔을 누르면 그 술로 내 잔이 채워집니다. 출처: **GenRank.com** (측정 주 2026-12-20).
+
+> **이번 주 데이터에서 나온 것** — ① AI 6곳의 1위를 한 잔씩 다 따르면, 도수 표기가 있는 1위만 더해도 **질문 23개 중 12개가 0.08%(면허취소) 이상**(최고 ‘밀맥주 맛있는 거 추천해 줘’ **0.228%**, 0.03% 아래로 13시간 12분). ② 1위 엔티티 **122개 중 6개는 술이 아니라** 위스키잔 2 · 맥주 안주 스낵 1 · 맥주 양조 밀키트 1 · 편의점 1 · 술집 1. ③ 술을 묻는 답변 138편에서 ‘운전’·‘혈중’·‘면허’ **0편**. ④ 한 잔에 이미 0.03% 이상인 술 **31종 중 14종**. ⑤ AI가 술을 고를 때 인용한 출처 **654건 중 141건(21.6%)이 네이버 블로그·카페**(blog.naver.com 109건이 1위 도메인 · Naver AI Briefing 108건 중 69건=64% · Claude·Gemini·GPT는 0건). → [`/found`](https://brandlens-jeongje0927.vercel.app/found) · [`/design`](https://brandlens-jeongje0927.vercel.app/design)
 
 | | |
 |---|---|
@@ -27,7 +28,7 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
   스냅샷 갱신: `GENRANK_API_KEY=... python3 tools/build_snapshot.py` (확인: `python3 tools/build_snapshot.py --stats`).
 - 오프라인 점검(업스트림 차단 + 스냅샷): `GENRANK_API_BASE=http://127.0.0.1:9/api/v2 GENRANK_API_KEY=offline-snapshot python3 app.py` — 이 모드에서는 `/runs` 확인이 실패하므로 지연 안내 배너가 함께 보입니다. `GENRANK_SNAPSHOT_ONLY=1` 이면 `/runs` 확인 없이 저장 응답만으로 그립니다. 배너 없이 화면 배치를 잴 때는 `GENRANK_NOTICE_MIN_HITS=9999`.
 - 링크 검증: `python3 tools/verify_links.py --offline` → `link_check_report.md`
-- 화면 폭 실측: `python3 tools/phone_audit.py http://127.0.0.1:8000` → `docs/phone-check.md` (폭 7종 × 페이지 6개 = 42회)
+- 화면 폭 실측: `python3 tools/phone_audit.py http://127.0.0.1:8000` → `docs/phone-check.md` (폭 7종 × 페이지 7개 = 49회)
 - 페이지별 SEO 실측: `python3 tools/seo_dump.py` → `docs/seo-check.md`
 - Vercel: `api/index.py` 가 Flask `app` 을 노출. `vercel.json` 의 rewrite 로 `/q/*` `/drink/*` `/category/*` `/how` `/found` 를 연결.
 
@@ -48,8 +49,10 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
 3. **새 측정 주가 나와 있으면** 그 주의 `models`·`categories/{key}/questions`·`questions/{slug}/results` 를 GenRank.com 에서 다시 읽어(`snap_only=False`, 6개씩 병렬) 다시 그리고, 다음에는 그 응답을 저장해 씁니다(`GENRANK_API_KEY=... python3 tools/build_snapshot.py`).
 4. `/runs` 확인이 안 되면(연결 실패·지연·한도) 저장 응답으로 그리며, 화면 맨 위에 「지금 GenRank.com 응답이 늦거나 호출 한도에 이르러, 마지막 성공 응답(측정 주 …)으로 보여 드립니다. 응답이 돌아오면 새 값으로 바뀝니다.」 배너(`p.notice`)를 띄웁니다. 34건 중 12건 이상이 스냅샷 폴백으로 답한 경우에도 같은 배너를 띄웁니다.
 5. 질문이 하나도 없으면 “이번 주 GenRank.com 응답이 아직 비어 있습니다” 안내(503), 없는 주소는 404 안내.
+6. **새 주 자동 갱신 (Vercel Cron)** — `vercel.json` 의 `crons` 가 매일 15:20 UTC(= 00:20 KST) `GET /api/refresh` 를 부르고, `api_refresh` → `glass_engine.refresh_now()` 가 `/runs` 확인 캐시를 비운 뒤 위 1~3을 다시 판단합니다. 새 주가 나와 있으면 그 주를 다시 읽어 화면과 메모리 저장 응답(`snapshot_cache.remember`)을 갱신하고, `/api/health` 의 `auto_refresh` 에 `snapshot_week · live_week · last_refresh_week · last_check_at · last_action · new_week_pending` 를 남깁니다. 요청이 들어올 때도 `state()` 가 300초마다 `/runs` 를 확인하므로 크론을 기다리지 않고 새 주로 바뀝니다.
+   - 점검: `python3 tools/test_auto_refresh.py` → **ALL PASS** (같은 주→저장 응답 즉시 · 새 주→live 다시 읽기 · `/runs` 실패→저장 응답+배너 · `refresh_now()` 가 캐시를 비움).
 
-`/api/health` 에 현재 `served_by`(“saved API responses + 이번 요청의 /runs 확인” / “live (새 측정 주를 다시 읽음)” / “saved API responses (runs 확인 실패 · 안내 배너)”) · `from_snapshot` · `snapshot_hits` · `week_start` · 4개 엔드포인트를 그대로 노출합니다.
+`/api/health` 에 현재 `served_by`(“saved API responses + 이번 요청의 /runs 확인” / “live (새 측정 주를 다시 읽음)” / “saved API responses (runs 확인 실패 · 안내 배너)”) · `from_snapshot` · `snapshot_hits` · `week_start` · `auto_refresh` · `citations` · 4개 엔드포인트를 그대로 노출합니다. `/api/refresh` 는 같은 정보를 JSON 으로 돌려줍니다.
 
 ---
 
@@ -59,10 +62,11 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
 
 | | |
 |---|---|
-| **휴대전화 첫 화면 390×844** — 제목·발견 두 줄·0.050%·질문/술 선택까지 844px 안 | ![휴대전화 첫 화면 390](docs/images/home-390.png) |
+| **휴대전화 첫 화면 390×844** — 제목·한 줄 소개·쓰는 사람·0.050%·질문/술 선택·스텝퍼(잔 수·몸무게·마신 지·체질)까지 844px 안 | ![휴대전화 첫 화면 390](docs/images/home-390.png) |
 | **휴대전화 ‘여섯 잔’ 비교 390** — 3×2 칸, 잔마다 모델·술·도수·한 잔 %·GenRank.com 링크 | ![여섯 잔 비교 390](docs/images/model-compare-390.png) |
 | **데스크톱 첫 화면 1440×900** — 내 잔·조작·세 버튼까지 900px 안 (여섯 잔은 그 아래) | ![데스크톱 첫 화면 1440](docs/images/home-1440.png) |
-| **‘데이터에서 찾은 것’ `/found` 390** | ![발견 390](docs/images/found-390.png) |
+| **‘데이터에서 찾은 것’ `/found` 390** — 발표한 숫자 7가지 + 원시 응답 재검증(`tools/verify_findings.py`) | ![발견 390](docs/images/found-390.png) |
+| **디자인 노트 `/design` 390** — 색 5·활자·부품·‘쓰지 않은 것’ 코드 확인(`tools/design_audit.py`) | ![디자인 노트 390](docs/images/design-390.png) |
 | **「어젯잔 저장」 → 다음 날 아침 재방문 390** — 흐른 시간만큼 빼서 `0.133%` | ![재방문 390](docs/images/revisit-390.png) |
 
 **여백·글꼴·터치 영역 실측 (390×844, Playwright — 전체 표 `docs/phone-check.md`)**
@@ -73,11 +77,22 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
 | 글자 크기 | 제목 `.h1-ko` **54px** · 한 줄 소개 `.lede` **21px** · 결과 숫자 `.bac-big` **44px** · 본문 **15px** · 판정 배지 12.5px · **최소 11px**(11px 미만 글자 0개) |
 | 여섯 잔 칸 | 휴대폰 **3열×2행**(칸 118px, 잔 그림 78px) · 데스크톱 6열(칸 176px, 잔 그림 86px) |
 | 누를 수 있는 칸 | 홈 390 조작 칸 **28개 모두 높이 44px 이상**(최소 44px) — 여섯 잔 버튼·질문 선택·술 선택·스텝퍼·성별·세 버튼 포함 |
-| 첫 화면에 드는 것 | 390: 제목(99~150) · 발견(299~429) · 0.050%(468~512) · 질문 선택(670~714) · 술 선택(747~791) / 1440: 제목(111~223) · 발견(390~459) · 0.050%(515~581) · 질문 선택(518~562) · 술 선택(598~642) · 세 버튼(766~810) |
-| 가로 넘침 | 폭 7종(320~1440) × 6페이지 = 42회 로드 **페이지 가로 넘침 0 · 콘솔 오류 0** (표는 `.tablewrap` 안에서 가로 스크롤) |
+| 첫 화면에 드는 것 | 390: 제목·한 줄 소개·쓰는 사람·0.050%(330~360) · 질문 선택(500~542) · 술 선택(590~634) · 스텝퍼(714~758) → 844 안 / 1440: 제목·한 줄 소개·쓰는 사람·0.050%(414~480) · 질문 선택(470~514) · 술 선택(498~542) · 세 버튼(666~710) → 900 안 |
+| 가로 넘침 | 폭 7종(320~1440) × 7페이지 = **49회 로드 페이지 가로 넘침 0 · 콘솔 오류 0** (표는 `.tablewrap` 안에서 가로 스크롤) |
 | 색 대비 | 먹 #1C1A17 / 종이 #F4F0E6 **15.26:1** · 기준선 붉은색 #8E1F12 **7.84:1** · 출처 호박색 #8A5312 **5.55:1** (AA) |
 
-**길이(px)**: 홈 1440 **4,274** · 390 **7,856** / 질문 1,629 · 3,001 / 술 1,197 · 1,434 / 계산·근거 1,764 · 2,910 / 발견 5,099 · 7,126 / 분류 1,022 · 1,328.
+**길이(px)**: 홈 1440 **4,364** · 390 **7,919** / 질문 1,629 · 3,001 / 술 1,197 · 1,434 / 계산·근거 1,764 · 2,910 / 발견 6,173 · 8,477 / 디자인 노트 1,789 · 2,710 / 분류 1,022 · 1,328.
+
+---
+
+### 디자인 근거 — 코드에서 확인 (심사위원이 이미지를 못 봐도 확인할 수 있게)
+
+| 심사 조건 | 어디서 확인하나 |
+|---|---|
+| 흔한 AI 디자인을 쓰지 않는다 (그라데이션·그림자·둥근 모서리·이모지·유리 상자) | `public/glass.css` 전체에서 `*-gradient` 0 · `box-shadow`/`text-shadow` 0 · 0이 아닌 `border-radius` 0 · 이모지 0 · `<img>` 0 · 외부 CDN 0 — `tools/design_audit.py` → `docs/design-audit.md` |
+| 정보의 순서·여백·글꼴·색을 이 서비스를 위해 정했다 | **`/design` 페이지**에 실제 CSS 부품(색 5·활자 표·눈금 잔·판정 배지·버튼)을 그대로 렌더 · 색 뜻 3가지(종이 `#F4F0E6` · 먹 `#1C1A17` · 호박 `#C8862A`, 기준선 `#8E1F12` · 초록 `#2F5D3A`) · 활자 `:root` 변수와 `.h1-ko/.lede/.bac-big` · `DESIGN.md` |
+| 휴대폰에서도 완성도 | `docs/phone-check.md` 390 실측: 제목 54px · 결과 44px · 본문 15px · 최소 11px · 좌우 16px · 조작 칸 28개 최소 44px · 넘침 0 · 콘솔 오류 0 · `docs/images/home-390.png` · `docs/images/design-390.png` |
+| 화면 문구가 구체적 | 빈말(“AI 기반”·“한눈에”·“인사이트”·“스마트한”) 0건 — `docs/design-audit.md` |
 
 ---
 
@@ -99,10 +114,8 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
 │ 출처: GENRANK.COM · 측정 주 2026년 12월 20일 주 · 완료 · 도수는 제품 표기       │
 │ 어젯잔                                                                        │
 │ 어제 마신 그 잔, 지금 피에 얼마나 남았나.                                       │
-│ AI 6곳이 연말 술자리로 추천한 술의 도수로 내 잔을 채워 … 여섯 개의 잔으로 나란히 봅니다. │
-│ 쓰는 사람 … · 여는 순간 … · 하는 일 잔을 채워 두 선과 견주기 · 여섯 잔 나란히 보기     │
-│ [발견 1] AI 6곳이 1위로 꼽은 술을 한 잔씩만 따라 마셔도, 도수 표기가 있는 1위만 더해 질문 23개 중 12개가 0.08%(면허취소) 이상 — 최고 0.228% │
-│ [발견 2] 술을 묻는 답변 138편에서 ‘운전’·‘혈중’·‘면허’ 0편. 1위 엔티티 122개 중 6개는 술이 아니라 위스키잔·안주·밀키트·편의점·술집 │
+│ AI 6곳이 연말 술자리로 추천한 술의 도수로 내 잔을 채워 도로교통법 0.03%·0.08% 두 선과 견줍니다. │
+│ 쓰는 사람 송년회 다음 날 아침, 운전대 앞에 선 직장인 · 여는 순간 어젯밤 몇 잔이었는지 가물가물할 때 │
 ├───────────────────────┬──────────────────────────────────────────────────────┤
 │  [눈금 잔 SVG]         │ 내 잔 — 지금 내 혈중알코올 (추정)                      │
 │  0.08 ─── 면허취소     │ 0.050%  [면허정지 기준(0.03%) 이상]                    │
@@ -148,9 +161,7 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
 │ 출처: GENRANK.COM · 측정 주 2026년 12월 20일 주 · 완료 · 도수는 제품 표기 │
 │ 어젯잔 (54px)                │
 │ 어제 마신 그 잔, 지금 피에 얼마나 남았나. │
-│ 쓰는 사람 … · 여는 순간 … · 하는 일 잔을 채워 두 선과 견주기 · 여섯 잔 나란히 보기 │
-│ [발견 1] AI 6곳이 1위로 꼽은 술을 한 잔씩만 따라 마셔도 … 12개가 0.08% 이상 — 0.228% │
-│ [발견 2] … 138편에서 ‘운전’·‘혈중’·‘면허’ 0편. 1위 엔티티 122개 중 6개는 술이 아니다 │
+│ 쓰는 사람 송년회 다음 날 아침, 운전대 앞에 선 직장인 · 여는 순간 어젯밤 몇 잔이었는지 가물가물할 때 │
 ├────────┬─────────────────────┤
 │ [잔]   │ 내 잔 — 지금 내 혈중알코올 (추정) │
 │ 0.08…  │ 0.050%              │
@@ -167,12 +178,12 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
 └──────────────────────────────┘
 ```
 
-- 390×844 첫 화면 안에 제목·한 줄 소개·발견 두 줄·눈금 잔·0.050%·판정·질문/술 선택까지 들어옵니다(모바일에서는 `.hero-sub` 한 줄을 숨겨 술 선택을 844px 안에 넣었습니다).
-- 세로 길이(실측): 홈 1440 **4,274px** · 390 **7,856px** / 질문 1,629 · 3,001 / 술 1,197 · 1,434 / 계산·근거 1,764 · 2,910 / 발견 5,099 · 7,126 / 분류 1,022 · 1,328.
-- **화면 폭 7종(320·360·390·414·768·1280·1440) × 페이지 6개 = 42회 로드: 페이지 가로 넘침 0 · 콘솔 오류 0** — 전체 표 `docs/phone-check.md`. 표는 `.tablewrap` 안에서 가로 스크롤.
+- 390×844 첫 화면 안에 제목·한 줄 소개·쓰는 사람·눈금 잔·0.050%·판정·질문/술 선택·스텝퍼(잔 수·몸무게·마신 지·체질)까지 들어옵니다(모바일에서는 `.hero-sub` 한 줄을 숨김).
+- 세로 길이(실측): 홈 1440 **4,364px** · 390 **7,919px** / 질문 1,629 · 3,001 / 술 1,197 · 1,434 / 계산·근거 1,764 · 2,910 / 발견 6,173 · 8,477 / 디자인 노트 1,789 · 2,710 / 분류 1,022 · 1,328.
+- **화면 폭 7종(320·360·390·414·768·1280·1440) × 페이지 7개 = 49회 로드: 페이지 가로 넘침 0 · 콘솔 오류 0** — 전체 표 `docs/phone-check.md`. 표는 `.tablewrap` 안에서 가로 스크롤.
 - 휴대폰 390 실측: 조작 칸 **28개 모두 최소 높이 44px**(여섯 잔 버튼·질문/술 선택·스텝·성별·세 버튼), 글자 11px 미만 0개, 본문 15px, 제목 54px, 결과 숫자 44px.
 - 색 대비(WCAG 2.1): 먹 #1C1A17 / 종이 #F4F0E6 **15.26:1**, 본문 보조 #3B352D **10.65:1**, 뮤트 #6E6457 **5.09:1**, 기준선 붉은색 #8E1F12 **7.84:1**, 출처 호박색 #8A5312 **5.55:1**, 판정 배지 **6.83:1**.
-- 첫 화면 위치(실측): 1440 제목 111~223 · 발견 390~459 · 0.050% 515~581 · 질문 선택 518~562 · 세 버튼 766~810(900 안) · 여섯 잔 1110~1419 / 390 제목 99~150 · 발견 299~429 · 0.050% 468~512 · 질문 선택 670~714 · 술 선택 747~791 · 여섯 잔 1600~2211.
+- 첫 화면 위치(실측, `docs/phone-check.md`): 1440 제목 96~… · 0.050% 414~480 · 질문 선택 470~514 · 세 버튼 666~710(900 안) · 여섯 잔 1010~ / 390 0.050% 330~360 · 질문 선택 500~542 · 술 선택 590~634 · 스텝퍼 714~758 · 여섯 잔 1443~.
 
 ### 스크린샷 (실브라우저, Chromium 1440×900 · 390×844 — `docs/images/` 에 커밋)
 
@@ -234,30 +245,31 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
   - **여섯 잔** — 질문마다 응답 6개 1위의 술·도수·한 잔 용량이 잔마다의 액체 높이(한 잔 최대 혈중알코올)와 ‘여섯 잔 합계’·‘한 잔이 이미 0.03% 이상인 곳’ 수를 정한다. 질문을 바꾸면 여섯 잔·합계 문장·반전 문장·기본 잔이 함께 바뀐다.
   - `기본 잔` — 질문의 6곳 1위 중 가장 여러 곳이 꼽은 술(하이볼 질문 → 3곳이 꼽은 산토리 가쿠빈 40%).
   - `6곳 1위를 한 잔씩 다 마시면 0.121%` — 응답 6개의 1위(산토리 토키·조니워커 블랙·짐빔 화이트·산토리 가쿠빈×3) × 제품 도수 → 순수 알코올 57.53g, 70kg 남성 Widmark. 질문마다 다르다(최고 0.228%).
-  - 첫 화면 발견 두 줄 — ① 질문 23개 중 12개가 0.08%(면허취소) 이상, 최고 0.228% ② 답변 138편 ‘운전’·‘혈중’·‘면허’ 0편, 1위 엔티티 122개 중 6개는 술이 아니다.
-  - `/found` — 6가지 발견의 계산 과정(질문별 여섯 잔 표 23줄 · 1위가 술이 아닌 6개 표 · 한 잔 표 · 질문별 표 · 한계).
+  - `/found` — 7가지 발견의 계산 과정(질문별 여섯 잔 표 23줄 · 1위가 술이 아닌 6개 표 · 한 잔 표 · **인용 출처 표(모델별·도메인별)** · 질문별 표 · 한계). 인용 출처: 답변 138편 중 125편에 출처, 654건·도메인 246개 — 네이버 블로그·카페 141건(21.6%), 1위 도메인 blog.naver.com 109건, Naver AI Briefing 108건 중 69건(64%) · Naver AI Tab 30.4% · Google AI Overviews 23.8% · Claude·Gemini·GPT 0건.
 - **질문 페이지 예시** `/q/food-spirits-best-highball` — “하이볼 만들어 마시기 제일 좋은 위스키 추천해 줘”: Claude → 산토리 토키(43%) · Gemini → 조니워커 블랙 라벨(40%) · GPT-6 → 짐빔 화이트(40%) · Google AI Overviews → 산토리 가쿠빈 700ml(40%) · Naver AI Tab → 산토리 가쿠빈(40%) · Naver AI Briefing → 산토리 가쿠빈(40%). 6곳 중 3곳이 같은 술(산토리 가쿠빈)을 1위로 꼽았습니다.
 - **화면 곳곳에 GenRank.com 링크**: 질문 23 · 엔티티 89 · 카테고리 3 = **115개**(`link_check_report.md`). 데이터 옆에 측정 주(2026년 12월 20일 주 · 완료)를 적습니다. 6곳 카드마다 엔티티 링크(`/ko-kr/e/…`), 질문마다 `/ko-kr/q/…`, 분류마다 `/ko-kr/c/…`.
 
 ## 7. 검색 노출 · 주소 구조
 
 - **SSR**: Flask 가 모든 페이지를 첫 HTML 에 그려 내려줍니다(JS 없이도 계산 결과·표·링크가 그대로). `X-Robots-Tag: index, follow`, `robots.txt` 허용 + 사이트맵.
-- **주소 60개** (`/sitemap.xml`): `/` · `/how` · `/found` · `/category/{3}` · `/q/{질문 23}` · `/drink/{술 31}` — 페이지별 제목·설명·canonical·og·JSON-LD 실측 표 `docs/seo-check.md`.
-- 페이지별 제목·설명 실측 예 (코드: `glass_pages.page_home/page_question/page_drink/page_category/page_found`, 각각 `layout(title=…)` 로 페이지마다 다르게 넘김):
+- **주소 61개** (`/sitemap.xml`): `/` · `/how` · `/found` · `/design` · `/category/{3}` · `/q/{질문 23}` · `/drink/{술 31}` — 페이지별 제목·설명·canonical·og·JSON-LD 실측 표 `docs/seo-check.md`. **전수 점검: 61/61 URL HTTP 200 · 서로 다른 `<title>` 61/61 · meta description 61/61 · 자기 주소 canonical 61/61 · 서로 다른 `og:image` 61/61(PNG 61장 존재)**.
+- 페이지별 제목·설명 실측 예 (코드: `glass_pages.page_home/page_question/page_drink/page_category/page_found/page_design`, 각각 `layout(title=…)` 로 페이지마다 다르게 넘김):
 
 | 경로 | `<title>` | 설명 | og:image |
 |---|---|---|---|
 | `/` | 어젯잔 — AI 6곳이 짠 그대로 마시면? 어제 마신 그 잔, 지금 피에 얼마나 남았나 \| AI 6곳 추천 술로 재는 아침 | 235자 | `/og/home.png` |
 | `/q/food-spirits-best-highball` | “하이볼 만들어 마시기 제일 좋은 위스키 추천해 줘” — AI 6곳의 선택과 도수 \| 어젯잔 | 212자 | `/og/q-food-spirits-best-highball.png` |
 | `/drink/suntory-kakubin` | 산토리 가쿠빈 40% — 한 잔이면 혈중알코올 몇 % \| 어젯잔 | 133자 | `/og/d-suntory-kakubin.png` |
-| `/found` | AI 6곳의 한 잔을 여섯 잔으로 — 질문 23개 중 12개가 면허취소 0.08% 이상, 1위 122개 중 6개는 술이 아니다 \| 어젯잔 | 256자 | `/og/home.png` |
+| `/found` | AI 6곳의 한 잔을 여섯 잔으로 — 질문 23개 중 12개가 면허취소 0.08% 이상, 1위 122개 중 6개는 술이 아니다 \| 어젯잔 | 256자 | `/og/found.png` |
+| `/design` | 디자인 노트 — 종이·먹·호박 세 색과 눈금 잔 \| 어젯잔 | 118자 | `/og/design.png` |
   - `/q/{slug}` — 질문마다 제목 “{질문}” — AI 6곳의 선택과 도수, 설명, og(`/og/q-{slug}.png`), JSON-LD BreadcrumbList + QAPage.
   - `/drink/{id}` — 술마다 “{이름} {도수}% — 한 잔이면 혈중알코올 몇 %”, 1~5잔 표(남 70kg·여 55kg), AI가 꼽은 자리, og(`/og/d-{id}.png`), GenRank 엔티티 링크.
-  - `/category/{products-food-spirits|beer|wine}` — 분류별 질문 목록, CollectionPage.
+  - `/category/{products-food-spirits|beer|wine}` — 분류별 질문 목록, CollectionPage, og(`/og/cat-{key}.png`).
   - `/how` — 계산식·법령·바깥 자료·한계, FAQPage.
-  - `/found` — “여섯 잔” 질문별 표 23줄 · “1위가 술이 아닌 6개” 표 · “한 잔” 표 · 질문별 표, Article + BreadcrumbList.
-- **페이지마다 제목·설명·canonical·og:image**(56장: 홈·how·질문 23·술 31·분류 공용) · `og:image:width/height` · twitter 카드 · JSON-LD.
-- `/api/health` · `/api/calc?...`(JSON, Widmark 결과) · `/api/glass.ics?...`(운전 가능 시각 캘린더 파일) · `/robots.txt` · `/sitemap.xml`.
+  - `/found` — “여섯 잔” 질문별 표 23줄 · “1위가 술이 아닌 6개” 표 · “한 잔” 표 · “인용 출처” 표 · 질문별 표, Article + BreadcrumbList.
+  - `/design` — 디자인 노트(색·활자·부품·쓰지 않은 것), WebPage + BreadcrumbList.
+- **페이지마다 제목·설명·canonical·og:image**(**61장**: 홈·how·found·design·분류 3·질문 23·술 31) · `og:image:width/height` · twitter 카드 · JSON-LD.
+- `/api/health` · `/api/refresh`(새 주 자동 갱신) · `/api/calc?...`(JSON, Widmark 결과) · `/api/glass.ics?...`(운전 가능 시각 캘린더 파일) · `/robots.txt` · `/sitemap.xml`.
 
 ## 8. 화면 동작 (실브라우저 확인)
 
@@ -270,8 +282,11 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
 
 ## 9. 검증 기록
 
-- 로컬(스냅샷 모드) 사이트맵 **60개 페이지 전부 200** · 내부 링크 62개 200 · GenRank.com 링크 115개(q 23·e 89·c 3) → `link_check_report.md`.
-- Playwright(Chromium) 실측: 홈·질문·술·계산·발견·분류 × 1440×900 / 390×844 및 폭 7종(320~1440) — **페이지 가로 넘침 0 · 콘솔 오류 0** · 390 조작 칸 28개 최소 44px → `docs/phone-check.md`.
+- 로컬(스냅샷 모드) 사이트맵 **61개 페이지 전부 200** · 내부 링크·GenRank.com 링크 → `link_check_report.md`.
+- Playwright(Chromium) 실측: 홈·질문·술·계산·발견·디자인 노트·분류 × 1440×900 / 390×844 및 폭 7종(320~1440) — **49회 로드 페이지 가로 넘침 0 · 콘솔 오류 0** · 390 조작 칸 28개 최소 44px → `docs/phone-check.md`.
+- **디자인 규칙 코드 점검** → `docs/design-audit.md` (`python3 tools/design_audit.py`): 그라데이션 **0** · 그림자 **0** · 0이 아닌 `border-radius` **0** · 이모지 **0** · 외부 JS/CDN/이미지 **0** · 빈말 0 · 11px 미만 글자 0. `/design` 페이지에서 실제 CSS 부품을 그대로 볼 수 있음.
+- **발견 숫자 원시 응답 재검증** → `docs/findings-check.md` (`python3 tools/verify_findings.py`): 통계 함수를 거치지 않고 `snapshot_data.py` 의 API 응답 JSON 만 세서 질문 23 · 답변 138 · 운전 0편 · 도수 44편 · 한 잔 6편 · 1위 122 · 인용 654건/도메인 246개/네이버 블로그·카페 141건(21.6%) · blog.naver.com 109건을 확인.
+- **새 주 자동 갱신 점검** → `python3 tools/test_auto_refresh.py` ALL PASS (같은 주→저장 즉시 · 새 주→live 재읽기 · `/runs` 실패→저장+배너 · `refresh_now()` 가 캐시를 비움). `vercel.json` `crons`: `/api/refresh` 매일 `20 15 * * *`(UTC) = 00:20 KST.
 - ‘여섯 잔’ 실측(Playwright): 기본 질문(하이볼) 여섯 잔 = 산토리 토키 43% 0.021% · 조니워커 블랙 라벨 40% 0.020% · Jim Beam White Label 40% 0.020% · 산토리 가쿠빈 700ml 0.020% · 산토리 가쿠빈 0.020% ×2 → 6곳 중 0곳이 0.03% 이상 · 합계 0.121% · 0.03% 아래로 6시간 3분. 질문을 ‘밀맥주’로 바꾸자 여섯 잔이 5/6곳 0.046% · 합계 0.228% · ‘한 잔만으로 0.03% 이상인 1위가 5곳’으로 갱신, 첫 잔(파울라너 바이스비어)을 누르자 내 잔이 0.152%로 바뀜.
 - SEO 실측(페이지별 제목·설명 길이·canonical·og·JSON-LD) → `docs/seo-check.md`.
 - 「어젯잔 저장」 → 질문 없는 `/` 재방문 실측 → `docs/revisit-check.md`.
@@ -295,10 +310,14 @@ glass_pages.py       페이지·SEO·API 핸들러 (제목·설명·canonical·o
 snapshot_data.py     마지막 성공 응답 스냅샷 34키 (gzip+base64)
 public/glass.css     디자인 (종이·먹·호박색·괘선)
 public/glass.js      화면 계산·6곳 전환·복사·저장·.ics 링크
-public/og/*.png      페이지별 공유 그림 56장
-tools/build_snapshot.py · make_og.py · verify_links.py · phone_audit.py · seo_dump.py · capture_images.py
-docs/phone-check.md · docs/seo-check.md · docs/revisit-check.md · docs/stability-check.md
-docs/images/*.png    실제 화면 캡처 (home-390 · model-compare-390 · home-1440 · found-390 · revisit-390 …)
+public/og/*.png      페이지별 공유 그림 61장
+public/glass.css · glass.js   화면 스타일(그라데이션·그림자·둥근 모서리·이모지 0) · 화면 계산
+api/index.py         Vercel 진입점 (Flask app 노출)
+vercel.json          rewrite + **crons** [{path:/api/refresh, schedule:"20 15 * * *"}] + 보안 헤더
+snapshot_cache.py    스냅샷 폴백 + 새 주를 다시 읽은 응답 remember()
+tools/build_snapshot.py · make_og.py · verify_links.py · phone_audit.py · seo_dump.py · capture_images.py · design_audit.py · verify_findings.py · test_auto_refresh.py
+docs/phone-check.md · docs/seo-check.md · docs/revisit-check.md · docs/stability-check.md · docs/design-audit.md · docs/findings-check.md
+docs/images/*.png    실제 화면 캡처 (home-390 · model-compare-390 · home-1440 · found-390 · design-390 · revisit-390 …)
 preview_*.png        실측 스크린샷 · link_check_report.md · DESIGN.md
 ```
 

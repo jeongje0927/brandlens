@@ -97,7 +97,7 @@ def layout(*, title: str, description: str, path: str, og_image: str = "/og/home
 <footer class="foot">
   <div class="foot-inner">
     <p><strong>출처: <a href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a></strong> — 질문별 AI 6곳의 답변·추천 브랜드·순위는 GenRank.com API v2 응답(측정 주 {esc(week_label_cached())})을 서버에서 읽어 씁니다. 술 도수·용량은 제품 표기, 법 기준은 국가법령정보센터, 계산식은 Widmark(1932)입니다.</p>
-    <p class="foot-links"><a href="/how">계산 방법과 근거</a> · <a href="/found">데이터에서 찾은 것</a> · <a href="/#questions">술 질문 23개</a> · <a href="/sitemap.xml">사이트맵</a> · <a href="https://www.genrank.com/data/api" target="_blank" rel="noopener">GenRank.com API ↗</a></p>
+    <p class="foot-links"><a href="/how">계산 방법과 근거</a> · <a href="/found">데이터에서 찾은 것</a> · <a href="/design">디자인 노트</a> · <a href="/#questions">술 질문 23개</a> · <a href="/sitemap.xml">사이트맵</a> · <a href="https://www.genrank.com/data/api" target="_blank" rel="noopener">GenRank.com API ↗</a></p>
     <p class="foot-note">{esc(DISCLAIMER)}</p>
   </div>
 </footer>
@@ -456,13 +456,14 @@ def question_index_html(qs: list) -> str:
 
 def found_html(stats: dict, state: dict | None = None) -> str:
     """'데이터에서 찾은 것' — 모두 이번 주 GenRank 응답에서 센 수."""
-    from glass_engine import one_glass_stats, six_glass_summary, non_drink_top1
+    from glass_engine import citation_stats, one_glass_stats, six_glass_summary, non_drink_top1
     if state is None:
         from glass_engine import state as _st
         state = _st()
     og = one_glass_stats(state)
     s6 = six_glass_summary(state)
     nd = non_drink_top1(state)
+    cs = citation_stats(state)
     nq = stats["n_alcohol_q"]
     na = stats["n_alcohol_answers"]
     m = stats["mentions"]
@@ -475,6 +476,11 @@ def found_html(stats: dict, state: dict | None = None) -> str:
     nd_what_txt = " · ".join(f"{k} {v}" for k, v in nd_what.items())
     ex = nd["items"][0] if nd["items"] else None
     pct_over = round(100 * s6["top1_over03"] / max(1, s6["top1_known"]))
+    cs_by = {b["model"]: b for b in cs["by_model"]}
+    _nb = cs_by.get("Naver AI Briefing") or {"citations": 0, "naver": 0, "naver_pct": 0}
+    _nt = cs_by.get("Naver AI Tab") or {"citations": 0, "naver": 0, "naver_pct": 0}
+    _go = cs_by.get("Google AI Overviews") or {"citations": 0, "naver": 0, "naver_pct": 0}
+    _top_dom = cs["top_domain"] or {"domain": "—", "n": 0}
     return f"""
 <section class="found" id="found">
   <header class="sec-head"><span class="sec-no">03</span><h2>데이터에서 찾은 것</h2><span class="sec-src">{SOURCE_LINE} · 측정 주 {esc(week_label_cached())} · 술 질문 {nq}개 · 답변 {na}편</span></header>
@@ -483,6 +489,8 @@ def found_html(stats: dict, state: dict | None = None) -> str:
       <p><strong>AI 6곳의 1위를 한 잔씩 다 따르면 면허취소(0.08%) 이상</strong> — 도수 표기가 있는 1위만 더한, 실제보다 낮게 잡은 합계로도 질문 {s6['n']}개 중 <strong>{s6['n_ge08']}개</strong>입니다. 가장 높은 건 ‘{esc(mx['text'])}’ <strong>{mx['total_bac']:.3f}%</strong>(한 잔씩 5곳 도수 확인 · 0.03% 아래로 {_fmt_hours(mx['hours_to_03'])}). 도수 확인된 1위 {s6['top1_known']}개 중 <strong>{s6['top1_over03']}개({pct_over}%)</strong>는 한 잔만으로 이미 0.03% 이상입니다.</p></li>
     <li><b class="big-num">{nd['n']}개</b>
       <p><strong>1위 엔티티 {nd['n_top1']}개 중 {nd['n']}개는 술이 아닙니다</strong> — {nd_what_txt}. {(f"예: ‘{esc(ex['question'])}’에서 {esc(ex['model'])}의 1위는 ‘{esc(ex['name'])}’." if ex else '')} 술을 묻는 답변 {na}편의 1위를 전부 확인한 결과입니다.</p></li>
+    <li><b class="big-num">{cs['naver_total']}건</b>
+      <p><strong>AI가 술을 고를 때 인용한 출처 {cs['citations']}건 중 {cs['naver_total']}건({cs['naver_pct']}%)이 네이버 블로그·카페</strong> — 답변 {cs['answers']}편 중 {cs['answers_with_citation']}편에 출처가 있고(도메인 {cs['unique_domains']}개), 1위 도메인은 {esc(_top_dom['domain'])} {_top_dom['n']}건입니다. Naver AI Briefing {_nb['citations']}건 중 {_nb['naver']}건({_nb['naver_pct']}%) · Naver AI Tab {_nt['naver_pct']}% · Google AI Overviews {_go['naver_pct']}%이고 Claude·Gemini·GPT는 0건입니다.</p></li>
     <li><b class="big-num">{og['over03_n']}종</b>
       <p>AI 6곳이 1위로 꼽은 술 {og['n']}종 가운데 <strong>{og['over03_n']}종</strong>은 ‘한 잔’만으로 70kg 남성의 혈중알코올이 이미 <strong>면허정지 기준 0.03% 이상</strong>입니다 — 맥주 500mL와 와인 150mL. 가장 높은 한 잔은 {esc(top['name'])} {top['abv']:g}% 500mL <strong>{top['bac1']:.3f}%</strong>. 한 잔으로 0.08%를 넘는 술은 {og['over08_n']}종.</p></li>
     <li><b class="big-num">{m.get('운전', 0)}편</b>
@@ -492,7 +500,7 @@ def found_html(stats: dict, state: dict | None = None) -> str:
     <li><b class="big-num">{stats['avg_top1_spread']}가지</b>
       <p>질문 하나에서 AI 6곳이 1위로 꼽은 술은 평균 {stats['avg_top1_spread']}가지로 갈렸습니다. 6곳 모두가 같은 1위를 꼽은 질문은 <strong>0개</strong>, 5곳 이상이 같은 1위를 꼽은 질문은 <strong>{stats.get('agree5_q', 0)}개</strong>(증류식 소주 → 화요 25, 밀맥주 → 파울라너 바이스비어)입니다.</p></li>
   </ol>
-  <p class="more"><a href="/found">발견 6가지의 계산 과정과 질문별 표 전체 보기 →</a> <span class="muted">· 측정 주는 매주 일요일 00:00 KST에 새 주로 바뀌고, 서버가 /runs 를 다시 읽어 새 주 결과로 갱신합니다.</span></p>
+  <p class="more"><a href="/found">발견 7가지의 계산 과정과 질문별 표 전체 보기 →</a> <span class="muted">· 측정 주는 매주 일요일 00:00 KST에 새 주로 바뀌고, 서버가 매 요청 /runs 를 확인해 새 주면 다시 읽어 갱신합니다(매일 00:20 KST Vercel Cron /api/refresh).</span></p>
 </section>"""
 
 
@@ -533,9 +541,8 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
   <p class="kicker">{SOURCE_LINE} · 측정 주 {esc(week_label(week))} · 도수는 제품 표기</p>
   <h1><span class="h1-ko">어젯잔</span></h1>
   <p class="lede">어제 마신 그 잔, 지금 피에 얼마나 남았나.</p>
-  <p class="hero-sub">AI 6곳이 연말 술자리로 추천한 술의 도수로 내 잔을 채워 도로교통법 0.03%·0.08% 두 선과 견주고, 바로 아래에서 AI 6곳의 한 잔을 여섯 개의 잔으로 나란히 봅니다.</p>
-  <p class="who"><span>쓰는 사람</span> 송년회 다음 날 아침, 운전대 앞에 선 직장인 <span class="dot">·</span> <span>여는 순간</span> 어젯밤 몇 잔이었는지 가물가물할 때 <span class="dot">·</span> <span>하는 일</span> 잔을 채워 두 선과 견주기 · 여섯 잔 나란히 보기</p>
-  <p class="hero-fact">{_hero_fact_html(state)}</p>
+  <p class="hero-sub">AI 6곳이 연말 술자리로 추천한 술의 도수로 내 잔을 채워 도로교통법 0.03%·0.08% 두 선과 견줍니다.</p>
+  <p class="who"><span>쓰는 사람</span> 송년회 다음 날 아침, 운전대 앞에 선 직장인 <span class="dot">·</span> <span>여는 순간</span> 어젯밤 몇 잔이었는지 가물가물할 때</p>
 </section>
 
 <section class="bench" id="calc" aria-labelledby="calc-h">
@@ -793,12 +800,27 @@ def found_body(state: dict) -> str:
     from collections import Counter as _C
     from glass_engine import (
         top1_abv_stats, question_six_sum, default_question, one_glass_stats,
-        six_glass_summary, non_drink_top1,
+        six_glass_summary, non_drink_top1, citation_stats,
     )
     abv = top1_abv_stats()
     og = one_glass_stats(state)
     s6 = six_glass_summary(state)
     nd = non_drink_top1(state)
+    cs = citation_stats(state)
+    cs_naver = dict(cs["naver_domains"])
+    cs_model_rows = "".join(
+        f'<tr><td>{esc(b["model"])}</td><td class="num">{b["answers"]}편</td><td class="num">{b["with_citation"]}편</td>'
+        f'<td class="num">{b["citations"]}건</td><td class="num">{b["naver"]}건</td><td class="num">{b["naver_pct"]}%</td></tr>'
+        for b in cs["by_model"]
+    ) + (f'<tr><td><b>합계</b></td><td class="num"><b>{cs["answers"]}편</b></td><td class="num"><b>{cs["answers_with_citation"]}편</b></td>'
+           f'<td class="num"><b>{cs["citations"]}건</b></td><td class="num"><b>{cs["naver_total"]}건</b></td><td class="num"><b>{cs["naver_pct"]}%</b></td></tr>')
+    cs_dom_rows = "".join(
+        f'<tr><td>{esc(d)}</td><td class="num">{n}건</td></tr>' for d, n in cs["top_domains"]
+    )
+    _cs_by = {b["model"]: b for b in cs["by_model"]}
+    _cs_nb = _cs_by.get("Naver AI Briefing") or {"citations": 0, "naver": 0, "naver_pct": 0}
+    _cs_nt = _cs_by.get("Naver AI Tab") or {"citations": 0, "naver": 0, "naver_pct": 0}
+    _cs_go = _cs_by.get("Google AI Overviews") or {"citations": 0, "naver": 0, "naver_pct": 0}
     mx = s6["max"]
 
     # 01 — 질문별 여섯 잔 합계 (큰 순)
@@ -911,7 +933,19 @@ def found_body(state: dict) -> str:
   </table></div>
   <p class="six-sum">AI 6곳이 1위로 꼽은 술 {og['n']}종 중 <b>{og['over03_n']}종</b>은 한 잔만으로 면허정지 기준 0.03% 이상, 0.08% 이상은 <b>{og['over08_n']}종</b>입니다. 가장 센 한 잔은 {esc(og['over03'][0]['name'])} {og['over03'][0]['abv']:g}% {og['over03'][0]['serving_ml']}mL <b>{og['over03'][0]['bac1']:.3f}%</b>, 가장 약한 한 잔은 {esc(allmin['name'])} <b>{allmin['bac1']:.3f}%</b>.</p>
 
-  <header class="sec-head"><span class="sec-no">04</span><h2>센 것</h2><span class="sec-src">질문 {nq}개 × 6곳 = {na}편</span></header>
+  <header class="sec-head"><span class="sec-no">04</span><h2>AI가 술을 고를 때 인용한 곳 — {cs['citations']}건 중 {cs['naver_total']}건이 네이버 블로그·카페</h2><span class="sec-src">GenRank.com 응답의 citations · 답변 {cs['answers']}편 중 {cs['answers_with_citation']}편 · 도메인 {cs['unique_domains']}개</span></header>
+  <p class="six-sum">술 추천 답변 {cs['answers']}편 가운데 <b>{cs['answers_with_citation']}편</b>에 출처(citations)가 붙어 있고, 모두 <b>{cs['citations']}건</b>입니다. 그중 <b>{cs['naver_total']}건({cs['naver_pct']}%)</b>이 네이버 블로그·카페 개인 글(blog.naver.com {cs_naver.get('blog.naver.com', 0)}건 · m.blog.naver.com {cs_naver.get('m.blog.naver.com', 0)}건 · cafe.naver.com {cs_naver.get('cafe.naver.com', 0)}건)이고, 가장 많이 인용된 도메인도 blog.naver.com <b>{cs_naver.get('blog.naver.com', 0)}건</b>입니다. 모델별로는 Naver AI Briefing이 {_cs_nb['citations']}건 중 {_cs_nb['naver']}건({_cs_nb['naver_pct']}%), Naver AI Tab {_cs_nt['naver_pct']}%, Google AI Overviews {_cs_go['naver_pct']}%이고 Claude·Gemini·GPT는 0건입니다.</p>
+  <div class="tablewrap"><table class="tbl">
+    <thead><tr><th>AI</th><th>답변</th><th>출처가 있는 답</th><th>인용 건수</th><th>네이버 블로그·카페</th><th>비율</th></tr></thead>
+    <tbody>{cs_model_rows}</tbody>
+  </table></div>
+  <div class="tablewrap"><table class="tbl">
+    <thead><tr><th>많이 인용된 도메인 (상위 12)</th><th>인용 건수</th></tr></thead>
+    <tbody>{cs_dom_rows}</tbody>
+  </table></div>
+  <p class="hint">GenRank.com API <span class="mono">/questions/{{slug}}/results</span> 응답의 각 모델 <span class="mono">citations[].domain</span> 을 그대로 센 값입니다. ‘네이버 블로그·카페’는 blog.naver.com · m.blog.naver.com · cafe.naver.com 세 도메인만 셌고, 그 안의 글 제목은 개인 후기입니다(예: “여름에 마시기 좋은 하이볼 가성비 위스키와 마트 가격 정보”). 도수·용량은 이 출처가 아니라 제품 표기에서 가져왔습니다.</p>
+
+  <header class="sec-head"><span class="sec-no">05</span><h2>센 것</h2><span class="sec-src">질문 {nq}개 × 6곳 = {na}편</span></header>
   <div class="tablewrap"><table class="tbl">
     <thead><tr><th>항목</th><th>값</th><th>세는 방법</th></tr></thead>
     <tbody>
@@ -932,19 +966,20 @@ def found_body(state: dict) -> str:
     </tbody>
   </table></div>
 
-  <header class="sec-head"><span class="sec-no">05</span><h2>질문별로</h2><span class="sec-src">질문 {nq}개 · 측정 주 {esc(week_label(week))}</span></header>
+  <header class="sec-head"><span class="sec-no">06</span><h2>질문별로</h2><span class="sec-src">질문 {nq}개 · 측정 주 {esc(week_label(week))}</span></header>
   <div class="tablewrap"><table class="tbl">
     <thead><tr><th>질문</th><th>6곳이 1위로 꼽은 술(중복 제거)</th><th>가짓수</th><th>‘도수’ 말한 답</th><th>‘운전’ 말한 답</th></tr></thead>
     <tbody>{''.join(rows)}</tbody>
   </table></div>
 
-  <header class="sec-head"><span class="sec-no">06</span><h2>읽는 법과 한계</h2><span class="sec-src">문자열 세기</span></header>
+  <header class="sec-head"><span class="sec-no">07</span><h2>읽는 법과 한계</h2><span class="sec-src">문자열 세기</span></header>
   <ul class="limits">
     <li>‘운전’ 0편은 <b>답변 본문(response_text) 기준</b>입니다. 인용 출처 페이지나 제목은 세지 않았습니다. 동의어(예: 대리운전·숙취운전)를 따로 잡지 않아도 “운전”이라는 글자가 들어 있으면 잡히는 단순한 방법이라, 0편은 “그 글자가 한 번도 안 나왔다”는 뜻입니다.</li>
     <li>‘도수’ {m.get('도수', 0)}편에는 “도수가 낮은 위스키”처럼 퍼센트 없이 지칭한 문장도 포함됩니다.</li>
     <li>6곳 1위는 GenRank.com API <span class="mono">/questions/{{slug}}/results</span> 의 응답별 <span class="mono">entities</span> 에서 <span class="mono">rank=1</span> 인 첫 엔티티입니다. 엔티티가 비어 있으면 그 모델은 ‘1위 없음’으로 셌습니다(예: 밀맥주 질문의 Naver AI Tab).</li>
     <li>여섯 잔의 합계는 카탈로그(59종)에 도수가 적힌 1위만 더한 <b>낮게 잡은 값</b>입니다. 도수가 확인되지 않은 1위(예: 카탈란 솔리스트 등 53개)는 0으로 두지 않고 빼서 계산했습니다. 그래서 12개 질문의 실제 합계는 이 표보다 높습니다.</li>
     <li>1위 엔티티가 ‘술이 아닌 것’ 분류는 122개 1위 엔티티의 이름을 전부 확인해 <span class="mono">glass_data.NON_DRINK_TOP1</span> 에 6개만 적은 것입니다. 나머지 중 카탈로그에 없는 술은 ‘술이지만 도수 미등록’으로 봤습니다.</li>
+    <li>인용 출처 수는 <span class="mono">citations</span> 배열을 그대로 셈 — 응답 1건에 같은 도메인이 두 번 나오면 두 번 셉니다. 도메인 수({cs['unique_domains']}개)는 서로 다른 도메인의 수입니다.</li>
     <li>이 페이지의 수치는 위 방법으로 다시 세면 언제든 같은 값이 나옵니다 — <span class="mono">glass_engine._build_snapshot_state(snap_only=True)</span> 와 <span class="mono">/api/health</span> 의 <span class="mono">stats</span>.</li>
   </ul>
   <p class="more"><a href="/#compare">여섯 잔 나란히 보기 →</a> · <a href="/how">계산 방법과 근거 →</a></p>

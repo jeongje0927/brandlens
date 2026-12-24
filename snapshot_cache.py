@@ -11,6 +11,19 @@ import threading
 
 _lock = threading.Lock()
 _data = None
+_overrides: dict = {}  # 새 측정 주를 GenRank.com 에서 다시 읽어 "저장 응답"을 이 프로세스 안에서 갱신한 것
+
+
+def remember(ckey: str, doc):
+    """새 주를 다시 읽은 응답을 메모리 스냅샷으로 갱신한다(새 주 자동 갱신 — glass_engine.refresh_now / state())."""
+    if doc is None:
+        return
+    with _lock:
+        _overrides[ckey] = copy.deepcopy(doc)
+
+
+def overrides_count() -> int:
+    return len(_overrides)
 
 
 def _load() -> dict:
@@ -27,7 +40,11 @@ def _load() -> dict:
 
 
 def snapshot_get(ckey: str):
-    """ckey(path?query)에 해당하는 마지막 성공 응답(dict) 또는 None."""
+    """ckey(path?query)에 해당하는 마지막 성공 응답(dict) 또는 None.
+    이번 프로세스에서 새 주를 다시 읽어 갱신한 응답(_overrides)이 있으면 그것을 먼저 돌려준다."""
+    v = _overrides.get(ckey)
+    if v is not None:
+        return copy.deepcopy(v)
     d = _load()
     v = d.get(ckey)
     if v is None and "language=en" in ckey:

@@ -19,7 +19,7 @@ from playwright.async_api import async_playwright
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8000"
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "phone-check.md")
 WIDTHS = [320, 360, 390, 414, 768, 1280, 1440]
-PAGES = [("/", "홈"), ("/q/food-spirits-best-highball", "질문"), ("/drink/suntory-kakubin", "술"), ("/how", "계산·근거"), ("/found", "발견"), ("/category/products-food-spirits", "분류")]
+PAGES = [("/", "홈"), ("/q/food-spirits-best-highball", "질문"), ("/drink/suntory-kakubin", "술"), ("/how", "계산·근거"), ("/found", "발견"), ("/design", "디자인 노트"), ("/category/products-food-spirits", "분류")]
 
 
 def contrast(fg: str, bg: str) -> float:
@@ -121,8 +121,8 @@ async def main():
         L.append(f"| `{k}` | {a[0]}~{a[1]} | {c[0]}~{c[1]} |")
     g1440, g390 = geo.get(1440, {}), geo.get(390, {})
     if g1440 and g390:
-        L.append(f"\n- 1440×900: 제목·한 줄 소개·발견 두 줄·내 잔(0.050% {g1440['.bac-big'][0]}~{g1440['.bac-big'][1]}px)·질문/술 선택·스텝퍼·세 버튼이 모두 900px 안(세 버튼 끝 {g1440['.actions'][1]}px)에 들어오고, 여섯 잔이 {g1440['#sixGlasses'][0]}px부터 이어집니다.")
-        L.append(f"- 390×844: 제목·한 줄 소개·발견 두 줄·눈금 잔·0.050%·판정·질문 선택·술 선택이 844px 안(술 선택 끝 {g390['#drinkSel'][1]}px)에 들어오고, 스텝퍼 첫 줄이 {g390['#glasses'][0]}~{g390['#glasses'][1]}px, 여섯 잔이 {g390['#sixGlasses'][0]}px부터 이어집니다.")
+        L.append(f"\n- 1440×900: 제목·한 줄 소개·쓰는 사람·내 잔(0.050% {g1440['.bac-big'][0]}~{g1440['.bac-big'][1]}px)·질문/술 선택·스텝퍼·세 버튼이 모두 900px 안(세 버튼 끝 {g1440['.actions'][1]}px)에 들어오고, 여섯 잔이 {g1440['#sixGlasses'][0]}px부터 이어집니다.")
+        L.append(f"- 390×844: 제목·한 줄 소개·쓰는 사람·눈금 잔·0.050%·판정·질문 선택·술 선택·스텝퍼(잔 수·몸무게·마신 지·체질)까지 844px 안(질문 선택 끝 {g390['#qSel'][1]}px, 술 선택 끝 {g390['#drinkSel'][1]}px, 스텝퍼 끝 {g390['#glasses'][1]}px)에 들어오고, 여섯 잔이 {g390['#sixGlasses'][0]}px부터 이어집니다.")
     L.append("\n## 색 대비 (WCAG 2.1 상대휘도)\n")
     L.append("| 글자 | 바탕 | 대비 |")
     L.append("|---|---|---|")

@@ -15,11 +15,12 @@ from glass_data import (
     THRESHOLD_REVOKE, THRESHOLD_STOP,
 )
 from glass_engine import (
-    calc, default_question, drink_by_id, question_by_slug, questions, state,
+    auto_refresh_info, calc, citation_stats, default_question, drink_by_id, question_by_slug, questions,
+    refresh_now, state,
 )
 from glass_render import (
     SITE, SOURCE_LINE, _fmt_hours, category_body, drink_body, esc, found_body, genrank_c_url,
-    genrank_q_url, home_body, layout, question_body, set_week_text, week_label,
+    genrank_q_url, glass_svg, home_body, layout, question_body, set_week_text, week_label,
 )
 
 KST = timezone(timedelta(hours=9))
@@ -113,11 +114,12 @@ def page_home(args) -> Response:
     s6 = six_glass_summary(st)
     nd = non_drink_top1(st)
     mx = s6["max"]
-    title = "어젯잔 — AI 6곳이 짠 그대로 마시면? 어제 마신 그 잔, 지금 피에 얼마나 남았나 | AI 6곳 추천 술로 재는 아침"
+    title = "어젯잔 — 어제 마신 그 잔, 지금 피에 얼마나 남았나 | AI 추천 술 도수로 재는 혈중알코올·운전 가능 시각"
     desc = (
-        f"AI 6곳이 1위로 꼽은 술을 한 잔씩 다 따르면, 도수 표기가 있는 1위만 더해도 질문 {s6['n']}개 중 {s6['n_ge08']}개가 0.08%(면허취소) 이상 — "
-        f"최고는 ‘{mx['text']}’ {mx['total_bac']:.3f}%. 여섯 개의 눈금 잔으로 나란히 비교하고, 내 잔은 0.03% 면허정지·0.08% 면허취소 선과 견줍니다. "
-        f"1위 엔티티 {nd['n_top1']}개 중 {nd['n']}개는 술이 아니라 위스키잔·안주·밀키트. 출처: GenRank.com {st['week'].get('week_start','')} 측정."
+        f"어제 마신 술의 도수로 지금 내 혈중알코올과 0.03%(면허정지) 아래로 내려가는 시각을 Widmark 식으로 계산합니다. "
+        f"같은 질문에 AI 6곳이 1위로 꼽은 술을 한 잔씩 다 따르면 질문 {s6['n']}개 중 {s6['n_ge08']}개가 0.08%(면허취소) 이상 — "
+        f"최고는 ‘{mx['text']}’ {mx['total_bac']:.3f}%. 1위 엔티티 {nd['n_top1']}개 중 {nd['n']}개는 술이 아니라 위스키잔·안주·밀키트. "
+        f"출처: GenRank.com {st['week'].get('week_start','')} 측정."
     )
     ld = [
         {
@@ -246,7 +248,7 @@ def page_category(key: str) -> Response:
     }]
     body = category_body(key, lbl, qs, st)
     html_text = layout(
-        title=title, description=desc, path="/category/" + key, og_image="/og/home.png",
+        title=title, description=desc, path="/category/" + key, og_image=f"/og/cat-{key}.png",
         jsonld=ld, body=body, body_class="sub", notice=_notice(st),
     )
     return _resp(html_text)
@@ -257,6 +259,15 @@ def page_how() -> Response:
     week = st["week"]
     stt = st["stats"]
     m = stt["mentions"]
+    from collections import Counter as _C
+    _six_all = 0
+    _agree5 = 0
+    for _q in st["questions"]:
+        _names = [(mm.get("top_name") or "").replace(" ", "") for mm in _q["models"] if mm.get("top_name")]
+        if _names and max(_C(_names).values()) >= 5:
+            _agree5 += 1
+        if len(_names) == 6 and len(set(_names)) == 1:
+            _six_all += 1
     rows = "".join(
         f'<li><b>{esc(x["tag"])}</b><span>{esc(x["text"])}</span> <a href="{esc(x["url"])}" target="_blank" rel="noopener">원문 ↗</a></li>'
         for x in LAW
@@ -290,7 +301,7 @@ def page_how() -> Response:
   <ul class="srcfacts">
     <li>술 질문 <b>{stt['n_alcohol_q']}개</b> × AI 6곳 = 답변 <b>{stt['n_alcohol_answers']}편</b>. 6곳의 답에서 1위로 꼽힌 엔티티와 순위, 답변 원문을 읽어 화면의 ‘6곳의 1위’와 ‘꼽힌 곳’ 표를 만듭니다. API: <span class="mono">GET /api/v2/categories/{{key}}/questions?language=ko</span>, <span class="mono">GET /api/v2/questions/{{slug}}/results?language=ko</span>, <span class="mono">GET /api/v2/models?language=ko</span>, <span class="mono">GET /api/v2/runs?language=ko</span>.</li>
     <li>이번 주 술 답변 {stt['n_alcohol_answers']}편에서 ‘운전’ <b>{m.get('운전',0)}편</b> · ‘혈중’ <b>{m.get('혈중',0)}편</b> · ‘면허’ <b>{m.get('면허',0)}편</b> · ‘도수’ <b>{m.get('도수',0)}편</b> · ‘한 잔’ <b>{m.get('한 잔',0)}편</b>.</li>
-    <li>질문 하나에서 6곳이 1위로 꼽은 술은 평균 <b>{stt['avg_top1_spread']}가지</b>. 6곳 모두 같은 1위인 질문 <b>0개</b>, 5곳이 같은 1위인 질문 <b>{stt['unanimous_q']}개</b>.</li>
+    <li>질문 하나에서 6곳이 1위로 꼽은 술은 평균 <b>{stt['avg_top1_spread']}가지</b>. 6곳 모두가 같은 1위를 꼽은 질문 <b>{_six_all}개</b>, 5곳 이상이 같은 술을 1위로 꼽은 질문 <b>{_agree5}개</b>(증류식 소주 → 화요 25, 밀맥주 → 파울라너 바이스비어).</li>
     <li>카탈로그에 도수를 적은 술은 <b>{len(DRINKS)}종</b>, 그중 이번 주 1위로 꼽힌 것은 <b>{stt['drinks_with_top1']}종</b>입니다. 엔티티 이름이 카탈로그 이름과 정확히 같지 않으면(예: 모델이 고유 상품명만 쓴 경우) ‘도수 미등록’으로 두고 도수를 지어내지 않습니다.</li>
   </ul>
 
@@ -357,7 +368,83 @@ def page_found() -> Response:
         ],
     }]
     body = found_body(st)
-    html_text = layout(title=title, description=desc[:300], path="/found", og_image="/og/home.png",
+    html_text = layout(title=title, description=desc[:300], path="/found", og_image="/og/found.png",
+                       jsonld=ld, body=body, body_class="sub", needs_js=False, notice=_notice(st))
+    return _resp(html_text)
+
+
+def page_design() -> Response:
+    """디자인 노트 — 실제로 쓰는 색·활자·부품을 이 화면 그대로 보여 주고, 쓰지 않은 것을 코드로 확인한다."""
+    st = _prep_week()
+    week = st["week"]
+    body = f"""
+<article class="page designpage">
+  <nav class="crumb" aria-label="위치"><a href="/">어젯잔</a> <span>›</span> <span>디자인 노트</span></nav>
+  <p class="kicker">{SOURCE_LINE} · 측정 주 {esc(week_label(week))}</p>
+  <h1 class="page-h1">디자인 노트 — 한 장의 종이 라벨 위에 선 잔</h1>
+  <p class="lede-2">어젯잔의 화면은 한 장의 종이(<b>#F4F0E6</b>) 위에 먹(<b>#1C1A17</b>) 활자와 술의 호박색(<b>#C8862A</b>)만 씁니다. 숫자 상자·대시보드·카드 격자 대신, 액체 높이가 곧 혈중알코올인 <b>눈금 잔</b> 하나를 화면의 중심에 둡니다. 이 페이지의 부품은 다른 페이지와 같은 <span class="mono">public/glass.css</span> 를 그대로 씁니다.</p>
+
+  <header class="sec-head"><span class="sec-no">01</span><h2>색 — 세 가지 뜻만</h2><span class="sec-src">대비비 WCAG 2.1 · docs/design-audit.md</span></header>
+  <ul class="swatches">
+    <li><span class="sw" style="background:#F4F0E6"></span><b>종이</b> <span class="mono">#F4F0E6</span> — 바탕. 먹 글자와 <b>15.26:1</b></li>
+    <li><span class="sw" style="background:#1C1A17"></span><b>먹</b> <span class="mono">#1C1A17</span> — 제목·본문·잔 테두리</li>
+    <li><span class="sw" style="background:#C8862A"></span><b>호박</b> <span class="mono">#C8862A</span> — 잔에 따르는 술(액체 높이 = 혈중알코올)</li>
+    <li><span class="sw" style="background:#8E1F12"></span><b>기준선 붉은색</b> <span class="mono">#8E1F12</span> — 0.03%·0.08% 두 점선, 판정 배지. 종이와 <b>7.84:1</b></li>
+    <li><span class="sw" style="background:#2F5D3A"></span><b>기준 아래 초록</b> <span class="mono">#2F5D3A</span> — 0.03% 아래 판정</li>
+  </ul>
+
+  <header class="sec-head"><span class="sec-no">02</span><h2>활자 — 세리프 제목, 산세리프 본문, 모노 숫자</h2><span class="sec-src">docs/phone-check.md 실측</span></header>
+  <div class="tablewrap"><table class="tbl">
+    <thead><tr><th>쓰임</th><th>글꼴</th><th>휴대폰 390</th><th>데스크톱 1440</th></tr></thead>
+    <tbody>
+      <tr><td>제목 어젯잔 <span class="mono">.h1-ko</span></td><td>세리프 900</td><td class="num">54px</td><td class="num">118px</td></tr>
+      <tr><td>한 줄 소개 <span class="mono">.lede</span></td><td>세리프</td><td class="num">21px</td><td class="num">33px</td></tr>
+      <tr><td>결과 숫자 <span class="mono">.bac-big</span></td><td>세리프 900 · tabular-nums</td><td class="num">44px</td><td class="num">66px</td></tr>
+      <tr><td>본문</td><td>산세리프 (Pretendard/Noto Sans KR)</td><td class="num">15px</td><td class="num">15.5px</td></tr>
+      <tr><td>라벨·수치·출처</td><td>모노 (Noto Sans Mono KR)</td><td class="num">11~13px</td><td class="num">11~13px</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint">11px 미만 글자 0개(390 실측) · <span class="mono">word-break: keep-all</span> — 한국어가 단어 중간에서 끊기지 않습니다. 좌우 여백 16px(390) · 28px(1440), 본문 최대 폭 1120px.</p>
+
+  <header class="sec-head"><span class="sec-no">03</span><h2>부품 — 눈금 잔·판정 배지·버튼</h2><span class="sec-src">첫 화면과 같은 클래스</span></header>
+  <div class="design-sample">
+    <div class="glass-col">{glass_svg(0.05)}</div>
+    <div class="sample-readout">
+      <p class="bac-label">내 잔 — 지금 내 혈중알코올 <span class="small">(추정)</span></p>
+      <p class="bac-big" style="margin:4px 0">0.050<span class="pct">%</span></p>
+      <p class="band is-stop" style="display:inline-block">면허정지 기준(0.03%) 이상</p>
+      <p class="under">0.03% 아래로 <strong>1시간 18분</strong> 뒤 · 0으로 <strong>3시간 18분</strong> 뒤</p>
+      <p class="actions" style="margin-top:12px"><span class="btn btn-main">운전 가능 시각 알림 저장 (.ics)</span> <span class="btn">결과 복사</span> <span class="btn">어젯잔 저장</span></p>
+      <p class="hint">잔의 액체 높이 = 혈중알코올 ÷ 0.10 — 두 점선(0.03%·0.08%)이 여섯 잔을 가로로 지나갑니다. 둥근 모서리·그림자·그라데이션 없이 1px 괘선과 활자만으로 나눕니다.</p>
+    </div>
+  </div>
+
+  <header class="sec-head"><span class="sec-no">04</span><h2>쓰지 않은 것 — 코드로 확인</h2><span class="sec-src">tools/design_audit.py · docs/design-audit.md</span></header>
+  <ul class="limits">
+    <li><b>그라데이션 0</b> — <span class="mono">public/glass.css</span> 에 <span class="mono">linear-gradient</span>·<span class="mono">radial-gradient</span> 0건</li>
+    <li><b>그림자 0</b> — <span class="mono">box-shadow</span> 0건</li>
+    <li><b>둥근 모서리 0</b> — <span class="mono">border-radius</span> 는 <span class="mono">0</span> 만 2건 (버튼·입력 칸을 각지게)</li>
+    <li><b>이모지 0</b> — <span class="mono">glass.css</span>·<span class="mono">glass.js</span>·<span class="mono">glass_render.py</span>·<span class="mono">glass_pages.py</span> 4개 파일에서 이모지 문자 0개</li>
+    <li><b>외부 JS·CDN·이미지 0</b> — HTML의 <span class="mono">&lt;script src&gt;</span> 는 <span class="mono">/glass.js</span> 하나, 외부 폰트 링크 0, <span class="mono">&lt;img&gt;</span> 0 (잔·로고·물방울은 전부 인라인 SVG)</li>
+    <li><b>누를 수 있는 칸 44px 이상</b> — 홈 390 조작 칸 28개 모두 44px 이상(<span class="mono">docs/phone-check.md</span>) · 폭 7종(320~1440) × 6페이지 = 42회 로드 가로 넘침 0 · 콘솔 오류 0</li>
+  </ul>
+  <p class="more"><a href="https://github.com/jeongje0927/brandlens/blob/main/DESIGN.md" target="_blank" rel="noopener">DESIGN.md ↗</a> · <a href="https://github.com/jeongje0927/brandlens/blob/main/docs/design-audit.md" target="_blank" rel="noopener">docs/design-audit.md ↗</a> · <a href="https://github.com/jeongje0927/brandlens/blob/main/public/glass.css" target="_blank" rel="noopener">public/glass.css ↗</a></p>
+</article>"""
+    title = "디자인 노트 — 종이·먹·호박 세 색과 눈금 잔 | 어젯잔"
+    desc = ("어젯잔의 디자인 노트: 종이 #F4F0E6·먹 #1C1A17·호박 #C8862A 세 색, 세리프 제목 54~118px, 눈금 잔·판정 배지·버튼. "
+            "그라데이션·그림자·둥근 모서리·이모지 0을 public/glass.css 코드로 확인합니다.")
+    ld = [{
+        "@context": "https://schema.org", "@type": "WebPage", "name": title, "url": SITE + "/design",
+        "inLanguage": "ko", "description": desc,
+        "isPartOf": {"@type": "WebSite", "name": "어젯잔", "url": SITE + "/"},
+    }, {
+        "@context": "https://schema.org", "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "어젯잔", "item": SITE + "/"},
+            {"@type": "ListItem", "position": 2, "name": "디자인 노트", "item": SITE + "/design"},
+        ],
+    }]
+    html_text = layout(title=title, description=desc, path="/design", og_image="/og/design.png",
                        jsonld=ld, body=body, body_class="sub", needs_js=False, notice=_notice(st))
     return _resp(html_text)
 
@@ -386,7 +473,7 @@ def robots_txt() -> Response:
 
 def sitemap_xml() -> Response:
     st = _prep_week()
-    urls = [("/", "1.0", "daily"), ("/how", "0.6", "monthly"), ("/found", "0.8", "weekly")]
+    urls = [("/", "1.0", "daily"), ("/how", "0.6", "monthly"), ("/found", "0.8", "weekly"), ("/design", "0.5", "monthly")]
     for key in ("products-food-spirits", "products-food-beer", "products-food-wine"):
         urls.append(("/category/" + key, "0.8", "weekly"))
     for q in st["questions"]:
@@ -416,6 +503,8 @@ def api_health(_args) -> Response:
         from glass_engine import six_glass_summary, non_drink_top1
         s6 = six_glass_summary(st)
         nd = non_drink_top1(st)
+        cs = citation_stats(st)
+        ar = auto_refresh_info(st)
         payload = {
             "ok": True, "service": "eotjeotjan", "week_start": st["week"].get("week_start"),
             "week_status": st["week"].get("status"), "questions": len(st["questions"]),
@@ -427,6 +516,13 @@ def api_health(_args) -> Response:
                 "top1_known": s6["top1_known"], "top1_over03": s6["top1_over03"],
             },
             "non_drink_top1": {"n": nd["n"], "of_top1": nd["n_top1"]},
+            "citations": {
+                "answers_with_citation": cs["answers_with_citation"], "answers": cs["answers"],
+                "citations": cs["citations"], "unique_domains": cs["unique_domains"],
+                "naver_blog_cafe": cs["naver_total"], "naver_blog_cafe_pct": cs["naver_pct"],
+                "by_model": {b["model"]: {"citations": b["citations"], "naver": b["naver"], "naver_pct": b["naver_pct"]} for b in cs["by_model"]},
+            },
+            "auto_refresh": ar,
             "served_by": st.get("served_by"), "from_snapshot": bool(st.get("from_snapshot")),
             "snapshot_hits": st.get("snapshot_hits"),
             "endpoints": [
@@ -437,6 +533,22 @@ def api_health(_args) -> Response:
             ],
         }
         r = Response(json.dumps(payload, ensure_ascii=False), status=200, mimetype="application/json; charset=utf-8")
+    except ApiError as e:
+        r = Response(json.dumps({"ok": False, "error": e.message, "code": e.code}, ensure_ascii=False),
+                     status=503, mimetype="application/json; charset=utf-8")
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+def api_refresh(_args) -> Response:
+    """새 측정 주 자동 갱신 — Vercel Cron(vercel.json: 매일 15:20 UTC = 00:20 KST) 이 GET /api/refresh 로 부른다.
+    /runs 를 지금 다시 확인해서 최신 완료 주가 저장 응답의 주와 다르면 그 주를 GenRank.com 에서 다시 읽어
+    화면·메모리 저장 응답을 새 주로 바꾼다."""
+    try:
+        info = refresh_now()
+        info["ok"] = True
+        info["service"] = "eotjeotjan"
+        r = Response(json.dumps(info, ensure_ascii=False), status=200, mimetype="application/json; charset=utf-8")
     except ApiError as e:
         r = Response(json.dumps({"ok": False, "error": e.message, "code": e.code}, ensure_ascii=False),
                      status=503, mimetype="application/json; charset=utf-8")
