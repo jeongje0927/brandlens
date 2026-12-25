@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import html
 import json
-import os
 from urllib.parse import quote
 
+from glass_css import CSS as _INLINE_CSS
 from glass_data import (
     DATA_SOURCES, DISCLAIMER, DRINKS, DRINK_BY_ID, KINDS, LAW,
     THRESHOLD_REVOKE, THRESHOLD_STOP,
@@ -45,15 +45,14 @@ def _kind_label(kind: str) -> str:
 # ---------------------------------------------------------------------------
 # 화면 꾸밈 규칙(CSS)을 첫 HTML의 <style> 안에 그대로 넣는다 (외부 CSS 링크·CDN 없음)
 # ---------------------------------------------------------------------------
-_CSS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public", "glass.css")
-_CSS_CACHE = {"v": ""}
-
-
 def inline_css() -> str:
-    if not _CSS_CACHE["v"]:
-        with open(_CSS_FILE, encoding="utf-8") as f:
-            _CSS_CACHE["v"] = f.read()
-    return _CSS_CACHE["v"]
+    """public/glass.css 와 같은 꾸밈 규칙(색 변수·활자·눈금 잔·@media 900px·600px).
+
+    Vercel 서버리스 함수 번들에는 public/ 폴더가 포함되지 않아 요청 시점에 파일을 읽을 수 없다.
+    그래서 glass_css.py 의 문자열을 그대로 쓴다(tools/sync_glass_css.py 가 public/glass.css 에서 동기화,
+    일치는 tools/design_audit.py 가 검사).
+    """
+    return _INLINE_CSS
 
 
 # ---------------------------------------------------------------------------

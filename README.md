@@ -89,7 +89,7 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
 
 | 심사 조건 | 어디서 확인하나 |
 |---|---|
-| 꾸밈 규칙이 첫 HTML에 그대로 있다 | `glass_render.layout()` 이 `public/glass.css` 전체를 모든 페이지 첫 HTML의 `<style>` 안에 넣습니다 — `@media (max-width: 900px)`·`(max-width: 600px)` 포함, 외부 CSS 파일 링크 0 · 웹폰트 0 · CDN 0 (`tools/design_audit.py` → `docs/design-audit.md`). `/design` 에 390×844 실측 표 · 빈 결과·느린 응답·API 오류 안내 화면 · 페이지 61개 제목/공유 그림 표 |
+| 꾸밈 규칙이 첫 HTML에 그대로 있다 | `glass_render.layout()` 이 `public/glass.css` 전체(`glass_css.py` 사본 — Vercel 서버리스 함수는 `public/` 을 번들에 받지 못해 `tools/sync_glass_css.py` 로 같은 내용을 파이썬 문자열로 둠)를 모든 페이지 첫 HTML의 `<style>` 안에 넣습니다 — `@media (max-width: 900px)`·`(max-width: 600px)` 포함, 외부 CSS 파일 링크 0 · 웹폰트 0 · CDN 0 (`tools/design_audit.py` → `docs/design-audit.md`). `/design` 에 390×844 실측 표 · 빈 결과·느린 응답·API 오류 안내 화면 · 페이지 61개 제목/공유 그림 표 |
 | 흔한 AI 디자인을 쓰지 않는다 (그라데이션·그림자·둥근 모서리·이모지·유리 상자) | `public/glass.css` 전체에서 `*-gradient` 0 · `box-shadow`/`text-shadow` 0 · 0이 아닌 `border-radius` 0 · 이모지 0 · `<img>` 0 · 외부 CDN 0 — `tools/design_audit.py` → `docs/design-audit.md` |
 | 정보의 순서·여백·글꼴·색을 이 서비스를 위해 정했다 | **`/design` 페이지**에 실제 CSS 부품(색 5·활자 표·눈금 잔·판정 배지·버튼)을 그대로 렌더 · 색 뜻 3가지(종이 `#F4F0E6` · 먹 `#1C1A17` · 호박 `#C8862A`, 기준선 `#8E1F12` · 초록 `#2F5D3A`) · 활자 `:root` 변수와 `.h1-ko/.lede/.bac-big` · `DESIGN.md` |
 | 휴대폰에서도 완성도 | `docs/phone-check.md` 390 실측: 제목 54px · 결과 44px · 본문 15px · 최소 11px · 좌우 16px · 조작 칸 28개 최소 44px · 넘침 0 · 콘솔 오류 0 · `docs/images/home-390.png` · `docs/images/design-390.png` |
@@ -318,7 +318,7 @@ snapshot_data.py     마지막 성공 응답 스냅샷 34키 (gzip+base64)
 public/glass.css     디자인 (종이·먹·호박색·괘선)
 public/glass.js      화면 계산·6곳 전환·복사·저장·.ics 링크
 public/og/*.png      페이지별 공유 그림 61장
-public/glass.css · glass.js   화면 스타일(그라데이션·그림자·둥근 모서리·이모지 0) · 화면 계산
+public/glass.css · glass.js   화면 스타일(그라데이션·그림자·둥근 모서리·이모지 0) · 화면 계산 (glass_css.py = glass.css 사본, tools/sync_glass_css.py 로 동기화)
 api/index.py         Vercel 진입점 (Flask app 노출)
 vercel.json          rewrite + **crons** [{path:/api/refresh, schedule:"20 15 * * *"}] + 보안 헤더
 snapshot_cache.py    스냅샷 폴백 + 새 주를 다시 읽은 응답 remember()
