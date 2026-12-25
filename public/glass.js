@@ -102,6 +102,8 @@
     if (!q) return;
     if (qText) qText.textContent = q.text;
     if (modelsSrc) modelsSrc.innerHTML = '출처: GenRank.com · <a href="https://www.genrank.com/ko-kr/q/' + encodeURIComponent(q.slug) + '" target="_blank" rel="noopener">질문 페이지 ↗</a>';
+    var qsrcLink = document.getElementById("qSelSrc");
+    if (qsrcLink) qsrcLink.setAttribute("href", "https://www.genrank.com/ko-kr/q/" + encodeURIComponent(q.slug));
     var html = "";
     var counts = {};
     for (var i = 0; i < q.models.length; i++) {
@@ -113,8 +115,11 @@
         ? '<button type="button" class="pick-name" data-drink="' + esc(m.drink_id) + '">' + esc(name) + "</button>"
         : '<span class="pick-name pick-name-static">' + esc(name) + "</span>";
       var quote = m.quote ? '<p class="quote">“' + esc(m.quote) + '”</p>' : "";
+      var pickSrc = m.top_slug
+        ? '<a class="pick-src" href="https://www.genrank.com/ko-kr/e/' + encodeURIComponent(m.top_slug) + '" target="_blank" rel="noopener">GenRank.com에서 이 술 ↗</a>'
+        : '<a class="pick-src" href="https://www.genrank.com/ko-kr/q/' + encodeURIComponent(q.slug) + '" target="_blank" rel="noopener">GenRank.com 질문 ↗</a>';
       if (m.top_name) counts[m.top_name] = (counts[m.top_name] || 0) + 1;
-      html += '<li class="pick" data-model="' + esc(m.model_id) + '"><span class="model">' + esc(m.model_name) + "</span>" + pick + abv + quote + "</li>";
+      html += '<li class="pick" data-model="' + esc(m.model_id) + '"><span class="model">' + esc(m.model_name) + "</span>" + pick + abv + quote + pickSrc + "</li>";
     }
     if (sixList) sixList.innerHTML = html;
     var best = "", bestN = 0;
@@ -137,8 +142,7 @@
       var t = q.top || {};
       var td = t.drink_id ? DATA.drinks[t.drink_id] : null;
       if (td && t.count) {
-        apiNote.innerHTML = "기본 잔 = 이 질문에서 AI <b>" + t.count + "곳</b>이 1위로 꼽은 <b>" + esc(td.name) + "</b>(" + td.abv + "%) — GenRank.com " + esc(q.slug && (window.__week || "")) + " 주 응답에서 고른 술. 도수는 제품 표기.";
-        apiNote.textContent = apiNote.textContent.replace("— GenRank.com  주 응답에서 고른 술.", "— GenRank.com 이번 주 응답에서 고른 술.");
+        apiNote.innerHTML = "기본 잔 = 이 질문에서 AI <b>" + t.count + "곳</b>이 1위로 꼽은 <b>" + esc(td.name) + "</b>(" + td.abv + "%) — <a href=\"https://www.genrank.com/ko-kr/q/" + encodeURIComponent(q.slug) + "\" target=\"_blank\" rel=\"noopener\">GenRank.com " + esc(q.week_start || "이번 주") + " 질문 응답</a>에서 고른 술. 도수는 제품 표기.";
       }
     }
     var sixSum = document.getElementById("sixSum");

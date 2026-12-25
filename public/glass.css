@@ -379,3 +379,19 @@ main { display: block; }
   .hero-fact-row { line-height: 1.44; margin-top: 1px; }
   .hero .who { margin-top: 4px; padding-top: 4px; }
 }
+
+/* v13 — 꾸밈 규칙을 첫 HTML <style> 안에 인라인(@media 포함) · 발견 줄 옆 GenRank 링크 · 첫 화면 안 '내일 아침 다시 보기' 버튼 */
+.hf-link { font-family: var(--mono); font-size: 11px; color: var(--muted); text-decoration: none; border-bottom: 1px dotted var(--rule-strong); white-space: nowrap; }
+.hf-link:hover { color: var(--red); border-bottom-color: var(--red); }
+.readout-actions { margin-top: 10px; }
+.readout-actions .btn { min-height: 44px; }
+.btn-revisit { background: var(--amber-soft); border: 2px solid var(--ink); font-weight: 700; }
+.btn-revisit:hover { background: var(--amber-soft); }
+.qsrc-link { font-family: var(--mono); font-size: 11px; margin-left: 6px; color: var(--muted); text-decoration: none; border-bottom: 1px dotted var(--rule-strong); white-space: nowrap; }
+.qsrc-link:hover { color: var(--red); border-bottom-color: var(--red); }
+.hero-who { max-width: 1120px; margin: 0 auto; padding: 0 28px 6px; }
+@media (max-width: 600px) {
+  .hero-who { padding: 0 16px 6px; font-size: 11.5px; }
+  .readout-actions { gap: 6px; margin-top: 8px; }
+  .readout-actions .btn { font-size: 12.5px; padding: 0 8px; text-align: center; }
+}

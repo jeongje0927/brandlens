@@ -377,12 +377,34 @@ def page_design() -> Response:
     """디자인 노트 — 실제로 쓰는 색·활자·부품을 이 화면 그대로 보여 주고, 쓰지 않은 것을 코드로 확인한다."""
     st = _prep_week()
     week = st["week"]
+    from glass_engine import six_glass_summary as _six_ss, non_drink_top1 as _nd_top
+    _s6 = _six_ss(st)
+    _nd = _nd_top(st)
+    # 페이지 61개 — 사이트맵의 주소마다 제목·공유 그림이 따로 있다는 근거 표 (glass_pages.py 가 쪽마다 만든다)
+    page_rows = [
+        ("/", "어젯잔 — 어제 마신 그 잔, 지금 피에 얼마나 남았나 | AI 추천 술 도수로 재는 혈중알코올·운전 가능 시각", "og/home.png"),
+        ("/how", "계산 방법과 근거 — Widmark 식·도로교통법 기준 | 어젯잔", "og/how.png"),
+        ("/found", f"AI 6곳의 한 잔을 여섯 잔으로 — 질문 {_s6['n']}개 중 {_s6['n_ge08']}개가 면허취소 0.08% 이상, 1위 {_nd['n_top1']}개 중 {_nd['n']}개는 술이 아니다 | 어젯잔", "og/found.png"),
+        ("/design", "디자인 노트 — 종이·먹·호박 세 색과 눈금 잔 | 어젯잔", "og/design.png"),
+    ]
+    for _key in ("products-food-spirits", "products-food-beer", "products-food-wine"):
+        _qs = [q for q in st["questions"] if q["kind"] in CAT_KIND.get(_key, ())]
+        page_rows.append(("/category/" + _key, f"{CAT_LABELS[_key]} — AI 6곳이 뽑은 술 {len(_qs)}개 질문 | 어젯잔", f"og/cat-{_key}.png"))
+    for _q in st["questions"]:
+        page_rows.append(("/q/" + _q["slug"], f"“{_q['text']}” — AI 6곳의 선택과 도수 | 어젯잔", f"og/q-{_q['slug']}.png"))
+    for _d in st["drinks"]:
+        if _d["top1"] > 0:
+            page_rows.append(("/drink/" + _d["id"], f"{_d['name']} {_d['abv']:g}% — 한 잔이면 혈중알코올 몇 % | 어젯잔", f"og/d-{_d['id']}.png"))
+    pages_html = "".join(
+        f'<tr><td class="mono">{esc(u)}</td><td>{esc(t)}</td><td class="mono">{esc(o)}</td></tr>'
+        for u, t, o in page_rows
+    )
     body = f"""
 <article class="page designpage">
   <nav class="crumb" aria-label="위치"><a href="/">어젯잔</a> <span>›</span> <span>디자인 노트</span></nav>
   <p class="kicker">{SOURCE_LINE} · 측정 주 {esc(week_label(week))}</p>
   <h1 class="page-h1">디자인 노트 — 한 장의 종이 라벨 위에 선 잔</h1>
-  <p class="lede-2">어젯잔의 화면은 한 장의 종이(<b>#F4F0E6</b>) 위에 먹(<b>#1C1A17</b>) 활자와 술의 호박색(<b>#C8862A</b>)만 씁니다. 숫자 상자·대시보드·카드 격자 대신, 액체 높이가 곧 혈중알코올인 <b>눈금 잔</b> 하나를 화면의 중심에 둡니다. 이 페이지의 부품은 다른 페이지와 같은 <span class="mono">public/glass.css</span> 를 그대로 씁니다.</p>
+  <p class="lede-2">어젯잔의 화면은 한 장의 종이(<b>#F4F0E6</b>) 위에 먹(<b>#1C1A17</b>) 활자와 술의 호박색(<b>#C8862A</b>)만 씁니다. 숫자 상자·대시보드·카드 격자 대신, 액체 높이가 곧 혈중알코올인 <b>눈금 잔</b> 하나를 화면의 중심에 둡니다. 꾸밈 규칙(<span class="mono">glass.css</span> 전체 — 색 변수 5개·활자·눈금 잔·<span class="mono">@media (max-width: 900px)</span>·<span class="mono">@media (max-width: 600px)</span>)은 <b>모든 페이지의 첫 HTML &lt;style&gt; 안에 그대로</b> 들어 있고, 외부 CSS 파일 링크·웹폰트·CDN·이미지는 없습니다.</p>
 
   <header class="sec-head"><span class="sec-no">01</span><h2>색 — 세 가지 뜻만</h2><span class="sec-src">대비비 WCAG 2.1 · docs/design-audit.md</span></header>
   <ul class="swatches">
@@ -428,11 +450,51 @@ def page_design() -> Response:
     <li><b>외부 JS·CDN·이미지 0</b> — HTML의 <span class="mono">&lt;script src&gt;</span> 는 <span class="mono">/glass.js</span> 하나, 외부 폰트 링크 0, <span class="mono">&lt;img&gt;</span> 0 (잔·로고·물방울은 전부 인라인 SVG)</li>
     <li><b>누를 수 있는 칸 44px 이상</b> — 홈 390 조작 칸 28개 모두 44px 이상(<span class="mono">docs/phone-check.md</span>) · 폭 7종(320~1440) × 6페이지 = 42회 로드 가로 넘침 0 · 콘솔 오류 0</li>
   </ul>
+
+  <header class="sec-head"><span class="sec-no">05</span><h2>휴대폰 390×844 실측 — 첫 화면 안에 무엇이 들어오나</h2><span class="sec-src">tools/phone_audit.py · docs/phone-check.md</span></header>
+  <div class="tablewrap"><table class="tbl">
+    <thead><tr><th>실측 항목 (390×844)</th><th>값</th></tr></thead>
+    <tbody>
+      <tr><td>제목 <span class="mono">.h1-ko</span></td><td class="num">54px</td></tr>
+      <tr><td>한 줄 소개 <span class="mono">.lede</span></td><td class="num">21px</td></tr>
+      <tr><td>결과 숫자 <span class="mono">.bac-big</span></td><td class="num">44px</td></tr>
+      <tr><td>본문 / 라벨</td><td class="num">15px / 11px</td></tr>
+      <tr><td>11px 미만 글자</td><td class="num">0개</td></tr>
+      <tr><td>좌우 여백</td><td class="num">16px</td></tr>
+      <tr><td>조작 칸(버튼·선택·입력) 최소 높이</td><td class="num">44px (홈 28개 전부)</td></tr>
+      <tr><td>폭 7종(320~1440) × 7페이지 49회 로드 가로 넘침 · 콘솔 오류</td><td class="num">0 · 0</td></tr>
+      <tr><td>대비비 최소(먹 #1C1A17 / 종이 #F4F0E6)</td><td class="num">15.26 : 1</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint">첫 화면(390×844): 제목 → 한 줄 소개 → 발견 세 줄 → 눈금 잔·0.050%·판정 → <b>운전 가능 시각 알림 · 결과 복사 · 어젯잔 저장(내일 아침 다시 보기)</b> → 질문·술 선택. ‘쓰는 사람’ 줄은 계산기 바로 아래로 내렸습니다.</p>
+
+  <header class="sec-head"><span class="sec-no">06</span><h2>빈 결과·느린 응답·API 오류 — 화면에 이렇게 알립니다</h2><span class="sec-src">docs/stability-check.md · glass_pages.py</span></header>
+  <p class="notice" role="status">지금 GenRank.com 응답이 늦거나 호출 한도에 이르러, 마지막 성공 응답(측정 주 {esc(week_label(week))})으로 보여 드립니다. 응답이 돌아오면 새 값으로 바뀝니다.</p>
+  <div class="tablewrap"><table class="tbl">
+    <thead><tr><th>상태</th><th>어떻게 만드나</th><th>화면에 나오는 말</th></tr></thead>
+    <tbody>
+      <tr><td>느린 응답·호출 한도</td><td>스냅샷 폴백(from_snapshot) → 200</td><td>맨 위 호박색 <span class="mono">p.notice</span> 배너 — 위와 같은 문장</td></tr>
+      <tr><td>빈 결과</td><td>질문 0개 → 503</td><td><b>이번 주 GenRank.com 응답이 아직 비어 있습니다</b> — 질문 결과가 아직 없어 잔을 채울 수 없습니다. 잠시 뒤 다시 열어 주세요.</td></tr>
+      <tr><td>업스트림 API 오류</td><td>키 없음·연결 실패·한도 → 503</td><td><b>지금은 GenRank.com 응답을 받지 못했습니다</b> + 오류 문구 + 첫 화면으로 링크</td></tr>
+      <tr><td>서버 오류</td><td>500</td><td><b>서버 내부 오류가 발생했습니다</b> — 잠시 뒤 다시 열어 주세요.</td></tr>
+      <tr><td>없는 주소</td><td>404</td><td><b>페이지를 찾을 수 없습니다</b> — 주소를 다시 확인해 주세요. / 없는 질문·술·분류도 각각 다른 말</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint">같은 문구가 실제 코드(<span class="mono">app.py</span> <span class="mono">@app.errorhandler</span> · <span class="mono">glass_pages.error_page</span> · <span class="mono">page_home</span> 첫 줄 · <span class="mono">_notice()</span>)에 들어 있고, 위 배너는 이 페이지의 실제 CSS로 그대로 렌더한 것입니다.</p>
+
+  <header class="sec-head"><span class="sec-no">07</span><h2>페이지 {len(page_rows)}개 — 주소마다 다른 제목·설명·공유 그림</h2><span class="sec-src">sitemap.xml · <span class="mono">&lt;title&gt;·og:image</span> · docs/seo-check.md</span></header>
+  <p class="hint">사이트맵 {len(page_rows)}개 주소 전부가 서버 렌더 HTML이고, 페이지마다 <span class="mono">&lt;title&gt;</span>·<span class="mono">meta description</span>·<span class="mono">canonical</span>·<span class="mono">og:image</span> 가 따로 있습니다 ({len(page_rows)}/{len(page_rows)} 서로 다름 · 전수 점검 docs/seo-check.md).</p>
+  <div class="tablewrap"><table class="tbl">
+    <thead><tr><th>경로</th><th>이 페이지의 &lt;title&gt;</th><th>og:image</th></tr></thead>
+    <tbody>{pages_html}</tbody>
+  </table></div>
+
   <p class="more"><a href="https://github.com/jeongje0927/brandlens/blob/main/DESIGN.md" target="_blank" rel="noopener">DESIGN.md ↗</a> · <a href="https://github.com/jeongje0927/brandlens/blob/main/docs/design-audit.md" target="_blank" rel="noopener">docs/design-audit.md ↗</a> · <a href="https://github.com/jeongje0927/brandlens/blob/main/public/glass.css" target="_blank" rel="noopener">public/glass.css ↗</a></p>
 </article>"""
     title = "디자인 노트 — 종이·먹·호박 세 색과 눈금 잔 | 어젯잔"
-    desc = ("어젯잔의 디자인 노트: 종이 #F4F0E6·먹 #1C1A17·호박 #C8862A 세 색, 세리프 제목 54~118px, 눈금 잔·판정 배지·버튼. "
-            "그라데이션·그림자·둥근 모서리·이모지 0을 public/glass.css 코드로 확인합니다.")
+    desc = ("어젯잔의 디자인 노트: 종이 #F4F0E6·먹 #1C1A17·호박 #C8862A 세 색, 세리프 제목 54~118px, 눈금 잔·판정 배지·버튼, 390×844 실측 표, "
+            "빈 결과·느린 응답·API 오류 안내 화면, 페이지 61개 주소별 제목·공유 그림. "
+            "꾸밈 규칙은 첫 HTML <style> 안에 그대로 있고 그라데이션·그림자·둥근 모서리·이모지 0을 코드로 확인합니다.")
     ld = [{
         "@context": "https://schema.org", "@type": "WebPage", "name": title, "url": SITE + "/design",
         "inLanguage": "ko", "description": desc,

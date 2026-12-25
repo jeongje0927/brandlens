@@ -85,7 +85,7 @@ async def main():
             page = await ctx.new_page()
             await page.goto(BASE + "/", wait_until="networkidle")
             geo[w] = await page.evaluate("""() => {
-                const ids = ['h1','.lede','.hero-fact','.sixglass','#qSel','#sixGlasses','.mg-sum','.bac-big','.band','#underText','#drinkSel','#glasses','.actions','.six-sum'];
+                const ids = ['h1','.lede','.hero-fact','.sixglass','#qSel','#sixGlasses','.mg-sum','.bac-big','.band','#underText','#drinkSel','#glasses','#saveBtn','#icsLink','.six-sum'];
                 const out = {};
                 for (const s of ids) { const e = document.querySelector(s); if (e) { const r = e.getBoundingClientRect(); out[s] = [Math.round(r.top), Math.round(r.bottom)]; } }
                 return out;
@@ -121,8 +121,8 @@ async def main():
         L.append(f"| `{k}` | {a[0]}~{a[1]} | {c[0]}~{c[1]} |")
     g1440, g390 = geo.get(1440, {}), geo.get(390, {})
     if g1440 and g390:
-        L.append(f"\n- 1440×900: 제목·한 줄 소개·쓰는 사람·발견 세 줄·내 잔(0.050% {g1440['.bac-big'][0]}~{g1440['.bac-big'][1]}px)·질문/술 선택·스텝퍼·세 버튼이 모두 900px 안(세 버튼 끝 {g1440['.actions'][1]}px)에 들어오고, 여섯 잔이 {g1440['#sixGlasses'][0]}px부터 이어집니다.")
-        L.append(f"- 390×844: 제목·한 줄 소개·쓰는 사람·발견 세 줄·눈금 잔·0.050%·판정·질문 선택·술 선택까지 844px 안(질문 선택 끝 {g390['#qSel'][1]}px, 술 선택 끝 {g390['#drinkSel'][1]}px)에 들어오고, 스텝퍼 첫 줄이 {g390['#glasses'][0]}~{g390['#glasses'][1]}px, 여섯 잔이 {g390['#sixGlasses'][0]}px부터 이어집니다.")
+        L.append(f"\n- 1440×900: 제목·한 줄 소개·발견 세 줄·내 잔(0.050% {g1440['.bac-big'][0]}~{g1440['.bac-big'][1]}px)·질문/술 선택·스텝퍼·.ics 알림·결과 복사 버튼이 모두 900px 안(.ics 끝 {g1440.get('#icsLink',[0,0])[1]}px)에 들어오고, 여섯 잔이 {g1440['#sixGlasses'][0]}px부터 이어집니다.")
+        L.append(f"- 390×844: 제목·한 줄 소개·발견 세 줄·눈금 잔·0.050%·판정·「어젯잔 저장 — 내일 아침 다시 보기」 버튼({g390.get('#saveBtn',[0,0])[0]}~{g390.get('#saveBtn',[0,0])[1]}px)·질문 선택·술 선택까지 844px 안(질문 선택 끝 {g390['#qSel'][1]}px, 술 선택 끝 {g390['#drinkSel'][1]}px)에 들어오고, 스텝퍼 첫 줄이 {g390['#glasses'][0]}~{g390['#glasses'][1]}px, 여섯 잔이 {g390['#sixGlasses'][0]}px부터 이어집니다.")
     L.append("\n## 색 대비 (WCAG 2.1 상대휘도)\n")
     L.append("| 글자 | 바탕 | 대비 |")
     L.append("|---|---|---|")

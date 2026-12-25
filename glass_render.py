@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import html
 import json
+import os
 from urllib.parse import quote
 
 from glass_data import (
@@ -42,6 +43,20 @@ def _kind_label(kind: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+# 화면 꾸밈 규칙(CSS)을 첫 HTML의 <style> 안에 그대로 넣는다 (외부 CSS 링크·CDN 없음)
+# ---------------------------------------------------------------------------
+_CSS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public", "glass.css")
+_CSS_CACHE = {"v": ""}
+
+
+def inline_css() -> str:
+    if not _CSS_CACHE["v"]:
+        with open(_CSS_FILE, encoding="utf-8") as f:
+            _CSS_CACHE["v"] = f.read()
+    return _CSS_CACHE["v"]
+
+
+# ---------------------------------------------------------------------------
 # 공통 레이아웃
 # ---------------------------------------------------------------------------
 def layout(*, title: str, description: str, path: str, og_image: str = "/og/home.png",
@@ -75,8 +90,11 @@ def layout(*, title: str, description: str, path: str, og_image: str = "/og/home
 <meta name="twitter:image" content="{esc(og)}">
 <meta name="theme-color" content="#F4F0E6">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23F4F0E6'/%3E%3Cpath d='M18 12h28l-4 38H22z' fill='none' stroke='%231C1A17' stroke-width='4'/%3E%3Cpath d='M21 36h22l-2 12H23z' fill='%23B8731F'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="/glass.css">
 {ld}{js}
+<!-- 어젯잔의 꾸밈 규칙(색 5개 변수·활자·눈금 잔·@media (max-width: 900px)·@media (max-width: 600px) 포함): 바로 위 <style> 안에 전부 들어 있습니다. 외부 CSS 파일·웹폰트·CDN·이미지 없음. -->
+<style>
+{inline_css()}
+</style>
 </head>
 <body class="{esc(body_class)}">
 <a class="skip" href="#main">본문으로</a>
@@ -335,7 +353,7 @@ def _api_note_html(q: dict, drink_id: str) -> str:
         return ""
     d = DRINK_BY_ID[did]
     return (f'기본 잔 = 이 질문에서 AI <b>{cnt}곳</b>이 1위로 꼽은 <b>{esc(d["name"])}</b>({d["abv"]:g}%) — '
-            f'GenRank.com {esc(q["week_start"])} 주 응답에서 고른 술. 도수는 제품 표기.')
+            f'<a href="{esc(genrank_q_url(q["slug"]))}" target="_blank" rel="noopener">GenRank.com {esc(q.get("week_start") or "")} 주 질문 응답</a>에서 고른 술. 도수는 제품 표기.')
 
 
 def _models_foot(q: dict) -> str:
@@ -407,6 +425,7 @@ def pick_data_json(qs: list, drinks: list) -> str:
         "questions": [
             {
                 "slug": q["slug"], "text": q["text"], "kind": q["kind"], "cat_key": q["cat_key"],
+                "week_start": q.get("week_start"),
                 "models": [
                     {
                         "model_id": m["model_id"], "model_name": m["model_name"],
@@ -486,11 +505,11 @@ def found_html(stats: dict, state: dict | None = None) -> str:
   <header class="sec-head"><span class="sec-no">03</span><h2>데이터에서 찾은 것</h2><span class="sec-src">{SOURCE_LINE} · 측정 주 {esc(week_label_cached())} · 술 질문 {nq}개 · 답변 {na}편</span></header>
   <ol class="facts">
     <li><b class="big-num">{s6['n_ge08']}개 질문</b>
-      <p><strong>AI 6곳의 1위를 한 잔씩 다 따르면 면허취소(0.08%) 이상</strong> — 도수 표기가 있는 1위만 더한, 실제보다 낮게 잡은 합계로도 질문 {s6['n']}개 중 <strong>{s6['n_ge08']}개</strong>입니다. 가장 높은 건 ‘{esc(mx['text'])}’ <strong>{mx['total_bac']:.3f}%</strong>(한 잔씩 5곳 도수 확인 · 0.03% 아래로 {_fmt_hours(mx['hours_to_03'])}). 도수 확인된 1위 {s6['top1_known']}개 중 <strong>{s6['top1_over03']}개({pct_over}%)</strong>는 한 잔만으로 이미 0.03% 이상입니다.</p></li>
+      <p><strong>AI 6곳의 1위를 한 잔씩 다 따르면 면허취소(0.08%) 이상</strong> — 도수 표기가 있는 1위만 더한, 실제보다 낮게 잡은 합계로도 질문 {s6['n']}개 중 <strong>{s6['n_ge08']}개</strong>입니다. 가장 높은 건 ‘{esc(mx['text'])}’ <strong>{mx['total_bac']:.3f}%</strong>(한 잔씩 5곳 도수 확인 · 0.03% 아래로 {_fmt_hours(mx['hours_to_03'])}). 도수 확인된 1위 {s6['top1_known']}개 중 <strong>{s6['top1_over03']}개({pct_over}%)</strong>는 한 잔만으로 이미 0.03% 이상입니다. <a class="hf-link" href="{esc(genrank_q_url(mx['slug']))}" target="_blank" rel="noopener">GenRank.com 질문 결과 ↗</a></p></li>
     <li><b class="big-num">{nd['n']}개</b>
-      <p><strong>1위 엔티티 {nd['n_top1']}개 중 {nd['n']}개는 술이 아닙니다</strong> — {nd_what_txt}. {(f"예: ‘{esc(ex['question'])}’에서 {esc(ex['model'])}의 1위는 ‘{esc(ex['name'])}’." if ex else '')} 술을 묻는 답변 {na}편의 1위를 전부 확인한 결과입니다.</p></li>
+      <p><strong>1위 엔티티 {nd['n_top1']}개 중 {nd['n']}개는 술이 아닙니다</strong> — {nd_what_txt}. {(f"예: ‘{esc(ex['question'])}’에서 {esc(ex['model'])}의 1위는 ‘{esc(ex['name'])}’." if ex else '')} 술을 묻는 답변 {na}편의 1위를 전부 확인한 결과입니다. {(f'<a class="hf-link" href="{esc(genrank_q_url(ex["slug"]))}" target="_blank" rel="noopener">GenRank.com 질문 결과 ↗</a>' if ex else '')}</p></li>
     <li><b class="big-num">{cs['naver_total']}건</b>
-      <p><strong>AI가 술을 고를 때 인용한 출처 {cs['citations']}건 중 {cs['naver_total']}건({cs['naver_pct']}%)이 네이버 블로그·카페</strong> — 답변 {cs['answers']}편 중 {cs['answers_with_citation']}편에 출처가 있고(도메인 {cs['unique_domains']}개), 1위 도메인은 {esc(_top_dom['domain'])} {_top_dom['n']}건입니다. Naver AI Briefing {_nb['citations']}건 중 {_nb['naver']}건({_nb['naver_pct']}%) · Naver AI Tab {_nt['naver_pct']}% · Google AI Overviews {_go['naver_pct']}%이고 Claude·Gemini·GPT는 0건입니다.</p></li>
+      <p><strong>AI가 술을 고를 때 인용한 출처 {cs['citations']}건 중 {cs['naver_total']}건({cs['naver_pct']}%)이 네이버 블로그·카페</strong> — 답변 {cs['answers']}편 중 {cs['answers_with_citation']}편에 출처가 있고(도메인 {cs['unique_domains']}개), 1위 도메인은 {esc(_top_dom['domain'])} {_top_dom['n']}건입니다. Naver AI Briefing {_nb['citations']}건 중 {_nb['naver']}건({_nb['naver_pct']}%) · Naver AI Tab {_nt['naver_pct']}% · Google AI Overviews {_go['naver_pct']}%이고 Claude·Gemini·GPT는 0건입니다. <a class="hf-link" href="https://www.genrank.com/ko-kr/sources" target="_blank" rel="noopener">GenRank.com 출처 통계 ↗</a></p></li>
     <li><b class="big-num">{og['over03_n']}종</b>
       <p>AI 6곳이 1위로 꼽은 술 {og['n']}종 가운데 <strong>{og['over03_n']}종</strong>은 ‘한 잔’만으로 70kg 남성의 혈중알코올이 이미 <strong>면허정지 기준 0.03% 이상</strong>입니다 — 맥주 500mL와 와인 150mL. 가장 높은 한 잔은 {esc(top['name'])} {top['abv']:g}% 500mL <strong>{top['bac1']:.3f}%</strong>. 한 잔으로 0.08%를 넘는 술은 {og['over08_n']}종.</p></li>
     <li><b class="big-num">{m.get('운전', 0)}편</b>
@@ -500,7 +519,7 @@ def found_html(stats: dict, state: dict | None = None) -> str:
     <li><b class="big-num">{stats['avg_top1_spread']}가지</b>
       <p>질문 하나에서 AI 6곳이 1위로 꼽은 술은 평균 {stats['avg_top1_spread']}가지로 갈렸습니다. 6곳 모두가 같은 1위를 꼽은 질문은 <strong>0개</strong>, 5곳 이상이 같은 1위를 꼽은 질문은 <strong>{stats.get('agree5_q', 0)}개</strong>(증류식 소주 → 화요 25, 밀맥주 → 파울라너 바이스비어)입니다.</p></li>
   </ol>
-  <p class="more"><a href="/found">발견 7가지의 계산 과정과 질문별 표 전체 보기 →</a> <span class="muted">· 측정 주는 매주 일요일 00:00 KST에 새 주로 바뀌고, 서버가 매 요청 /runs 를 확인해 새 주면 다시 읽어 갱신합니다(매일 00:20 KST Vercel Cron /api/refresh).</span></p>
+  <p class="more"><a href="/found">발견 7가지의 계산 과정과 질문별 표 전체 보기 →</a> · 원문: GenRank.com <a href="{esc(genrank_c_url('products-food-spirits'))}" target="_blank" rel="noopener">위스키·증류주</a> · <a href="{esc(genrank_c_url('products-food-beer'))}" target="_blank" rel="noopener">맥주</a> · <a href="{esc(genrank_c_url('products-food-wine'))}" target="_blank" rel="noopener">와인</a> <span class="muted">· 측정 주는 매주 일요일 00:00 KST에 새 주로 바뀌고, 서버가 매 요청 /runs 를 확인해 새 주면 다시 읽어 갱신합니다(매일 00:20 KST Vercel Cron /api/refresh).</span></p>
 </section>"""
 
 
@@ -516,21 +535,29 @@ def _hero_fact_html(st=None) -> str:
     drive = st["stats"]["mentions"].get("운전", 0) if st else 0
     cs_by = {b["model"]: b for b in cs["by_model"]}
     nb = cs_by.get("Naver AI Briefing") or {"naver_pct": 0}
+    nt = cs_by.get("Naver AI Tab") or {"naver_pct": 0}
+    ex = nd["items"][0] if nd["items"] else None
+    q_max = genrank_q_url(mx["slug"])
+    q_nd = genrank_q_url(ex["slug"]) if ex else genrank_c_url("products-food-spirits")
     return (
         f'<span class="hero-fact-row"><span class="hf-no">발견 1</span>AI 6곳이 1위로 꼽은 술을 한 잔씩만 따라 마셔도, '
         f'도수 표기가 있는 1위만 더해 질문 {s6["n"]}개 중 <b>{s6["n_ge08"]}개</b>가 <b>0.08%</b>(면허취소) 이상 — '
-        f'최고는 ‘{esc(mx["text"])}’ <b>{mx["total_bac"]:.3f}%</b>(0.03% 아래로 {_fmt_hours(mx["hours_to_03"])}).</span>'
+        f'최고는 ‘{esc(mx["text"])}’ <b>{mx["total_bac"]:.3f}%</b>(0.03% 아래로 {_fmt_hours(mx["hours_to_03"])}). '
+        f'<a class="hf-link" href="{esc(q_max)}" target="_blank" rel="noopener">GenRank.com 질문 결과 ↗</a></span>'
         f'<span class="hero-fact-row"><span class="hf-no">발견 2</span>술을 묻는 답변 {ans}편에서 ‘운전’·‘혈중’·‘면허’ '
-        f'<b>{drive}편</b>. 1위 엔티티 {nd["n_top1"]}개 중 <b>{nd["n"]}개</b>는 술이 아니라 위스키잔·안주·밀키트·편의점·술집이었습니다.</span>'
+        f'<b>{drive}편</b>. 1위 엔티티 {nd["n_top1"]}개 중 <b>{nd["n"]}개</b>는 술이 아니라 위스키잔·안주·밀키트·편의점·술집이었습니다. '
+        f'<a class="hf-link" href="{esc(q_nd)}" target="_blank" rel="noopener">GenRank.com 질문 결과 ↗</a></span>'
         f'<span class="hero-fact-row"><span class="hf-no">발견 3</span>AI가 술을 고를 때 인용한 출처 <b>{cs["citations"]}건</b> 중 '
-        f'<b>{cs["naver_total"]}건({cs["naver_pct"]}%)</b>이 네이버 블로그·카페 — Naver AI Briefing {nb["naver_pct"]}%·Naver AI Tab {next((b["naver_pct"] for b in cs["by_model"] if b["model"] == "Naver AI Tab"), 0)}%, '
-        f'Claude·Gemini·GPT는 0건.</span>'
+        f'<b>{cs["naver_total"]}건({cs["naver_pct"]}%)</b>이 네이버 블로그·카페 — Naver AI Briefing {nb["naver_pct"]}%·Naver AI Tab {nt["naver_pct"]}%, '
+        f'Claude·Gemini·GPT는 0건. <a class="hf-link" href="https://www.genrank.com/ko-kr/sources" target="_blank" rel="noopener">GenRank.com 출처 통계 ↗</a></span>'
     )
 
 
 def home_body(state: dict, calc: dict, q: dict) -> str:
     week = state["week"]
     stats = state["stats"]
+    from glass_engine import one_glass_stats as _og1
+    _oneg = _og1(state)
     bac = calc["bac_now"]
     band_cls = {"revoke": "is-revoke", "stop": "is-stop", "under": "is-under", "zero": "is-zero"}[calc["band"]]
     sel_q = q
@@ -547,8 +574,7 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
   <p class="kicker">{SOURCE_LINE} · 측정 주 {esc(week_label(week))} · 도수는 제품 표기</p>
   <h1><span class="h1-ko">어젯잔</span></h1>
   <p class="lede">어제 마신 그 잔, 지금 피에 얼마나 남았나.</p>
-  <p class="hero-sub">AI 6곳이 연말 술자리로 추천한 술의 도수로 내 잔을 채워 도로교통법 0.03%·0.08% 두 선과 견주고, 바로 아래에서 AI 6곳의 한 잔을 여섯 개의 잔으로 나란히 봅니다.</p>
-  <p class="who"><span>쓰는 사람</span> 송년회 다음 날 아침, 운전대 앞에 선 직장인 <span class="dot">·</span> <span>여는 순간</span> 어젯밤 몇 잔이었는지 가물가물할 때 <span class="dot">·</span> <span>하는 일</span> 잔을 채워 두 선과 견주기 · 여섯 잔 나란히 보기</p>
+  <p class="hero-sub">AI 6곳이 1위로 꼽은 술 {_oneg['n']}종 중 <b>{_oneg['over03_n']}종</b>은 한 잔만으로 이미 면허정지(0.03%) 이상 — 그 술의 도수로 내 잔을 채워 도로교통법 0.03%·0.08% 두 선과 견주고, 바로 아래에서 AI 6곳의 한 잔을 여섯 개의 잔으로 나란히 봅니다.</p>
   <p class="hero-fact">{_hero_fact_html(state)}</p>
 </section>
 
@@ -567,12 +593,16 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
         <p class="under" id="underText">0.03% 아래로 <strong id="t03t">{esc(_fmt_hours(calc['remain_03']))}</strong> 뒤 · 0으로 <strong id="t0t">{esc(_fmt_hours(calc['remain_zero']))}</strong> 뒤</p>
         <p class="peak" id="peakText">한 잔까지 다 마신 직후 최대 <strong id="peakV">{calc['bac_peak']:.3f}%</strong> · 순수 알코올 <strong id="gramsV">{calc['grams']:.1f}</strong>g</p>
         <p class="api-note" id="apiNote">{_api_note_html(sel_q, calc['drink_id'])}</p>
+        <div class="actions readout-actions">
+          <button type="button" class="btn btn-revisit" id="saveBtn">어젯잔 저장 — 내일 아침 다시 보기</button>
+        </div>
+        <p class="saved" id="savedNote" hidden></p>
       </div>
     </div>
 
     <form class="controls" id="calcForm" onsubmit="return false">
       <div class="field">
-        <label for="qSel" class="flabel">AI 6곳에게 물은 질문 <span class="fnote">23개</span></label>
+        <label for="qSel" class="flabel">AI 6곳에게 물은 질문 <span class="fnote">23개</span> <a class="qsrc-link" id="qSelSrc" href="{esc(genrank_q_url(sel_q['slug']))}" target="_blank" rel="noopener">GenRank.com 질문 결과 ↗</a></label>
         <select id="qSel" class="input">{qsel_options}</select>
       </div>
       <div class="field">
@@ -604,14 +634,13 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
       <div class="actions">
         <a class="btn btn-main" id="icsLink" href="/api/glass.ics?d={esc(calc['drink_id'])}&amp;n={calc['glasses']:g}&amp;w={calc['weight']:g}&amp;s={calc['sex']}&amp;h={calc['hours']:g}">운전 가능 시각 알림 저장 (.ics)</a>
         <button type="button" class="btn" id="copyBtn">결과 복사</button>
-        <button type="button" class="btn" id="saveBtn">어젯잔 저장 — 내일 아침 다시 보기</button>
       </div>
-      <p class="saved" id="savedNote" hidden></p>
-      <p class="revisit-note">「어젯잔 저장」을 누르면 이 브라우저에 남아, 내일 아침 이 화면을 열었을 때 <b>「어젯잔: 저장해 둔 잔을 불러왔습니다 — 지금 ○.○○○%」</b>로 먼저 열립니다(48시간 안).</p>
+      <p class="revisit-note">저장하면 이 브라우저에 남아, 내일 아침 이 화면을 열었을 때 <b>「어젯잔: 저장해 둔 잔을 불러왔습니다 — 지금 ○.○○○%」</b>로 먼저 열립니다(48시간 안). 「어젯잔 저장」은 위 내 잔 바로 아래 버튼입니다.</p>
     </form>
   </div>
   <p class="bench-foot">계산: Widmark(1932) 식 · r 남 0.68·여 0.55 · 시간당 0.015%p 분해 · 순수 알코올 = 잔 부피 × 도수 × 0.789. <a href="/how">근거와 한계 →</a></p>
 </section>
+<p class="who hero-who"><span>쓰는 사람</span> 송년회 다음 날 아침, 운전대 앞에 선 직장인 <span class="dot">·</span> <span>여는 순간</span> 어젯밤 몇 잔이었는지 가물가물할 때 <span class="dot">·</span> <span>하는 일</span> 잔을 채워 두 선과 견주기 · 여섯 잔 나란히 보기</p>
 
 {six_section}
 
