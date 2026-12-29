@@ -1,12 +1,12 @@
 # 어젯잔 — 디자인 규칙 코드 점검 (design-audit)
 
-- 점검: 2026-12-29 15:24 KST · `python3 tools/design_audit.py`
+- 점검: 2026-12-29 16:26 KST · `python3 tools/design_audit.py`
 - 대상: `public/glass.css` · `public/glass.js` · `glass_render.py` · `glass_pages.py` 및 서버 렌더 HTML `/` `/found` `/how` `/design` `/q/food-spirits-best-highball`
 
 | 심사 조건 | 코드에서 센 값 | 결과 |
 |---|---|---|
-| 꾸밈 규칙(CSS)이 첫 HTML의 &lt;style&gt; 안에 그대로 있다 | 페이지마다 &lt;style&gt; 블록 1개 · 최소 31823자(glass.css 31768자) · @media 21개 · 외부 stylesheet 링크 0개 | 있음 ✓ |
-| 인라인 CSS 사본(glass_css.py)이 public/glass.css 와 같다 (서버리스 함수는 public/ 을 번들에 받지 못함) | glass_css.py 31768자 vs glass.css 31768자 | 같음 ✓ |
+| 꾸밈 규칙(CSS)이 첫 HTML의 &lt;style&gt; 안에 그대로 있다 | 페이지마다 &lt;style&gt; 블록 1개 · 최소 31914자(glass.css 31859자) · @media 21개 · 외부 stylesheet 링크 0개 | 있음 ✓ |
+| 인라인 CSS 사본(glass_css.py)이 public/glass.css 와 같다 (서버리스 함수는 public/ 을 번들에 받지 못함) | glass_css.py 31859자 vs glass.css 31859자 | 같음 ✓ |
 | 흔한 AI 디자인 — 그라데이션을 쓰지 않는다 | glass.css `*-gradient` 0건 · HTML 인라인 style 0건 | 0건 ✓ |
 | 흔한 AI 디자인 — 그림자를 쓰지 않는다 | glass.css `box-shadow`/`text-shadow` 0건 · HTML 인라인 style 0건 | 0건 ✓ |
 | 흔한 AI 디자인 — 둥근 모서리 카드가 없다 | `border-radius` 선언 3건 중 0이 아닌 값 1건 — 시동 버튼 원형 `.ignite-btn` 50% 1건(자동차 점화 버튼 모양) · 그 밖의 둥근 모서리 0건 | 0건 ✓ |

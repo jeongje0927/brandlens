@@ -670,12 +670,14 @@ def _hero_fact_html(st=None) -> str:
     ans = st["stats"]["n_alcohol_answers"] if st else 0
     drive = st["stats"]["mentions"].get("운전", 0) if st else 0
     q_max = genrank_q_url(mx["slug"])
+    wk_txt = week_label(st.get("week") or {}) if st else str(mx.get("week_start") or "")
     return (
-        f'<span class="hero-fact-row"><span class="hf-no">발견</span>AI 6곳 1위를 한 잔씩 다 따르면 질문 <b>{s6["n"]}개</b> 중 '
-        f'<b>{s6["n_ge08"]}개</b>가 면허취소(0.08%) 이상 · 최고 ‘{esc(mx["text"][:10])}…’ <b>{mx["total_bac"]:.3f}%</b> '
-        f'<a class="hf-link" href="{esc(q_max)}" target="_blank" rel="noopener">GenRank.com 질문 결과 ↗</a> '
-        f'<span class="src-line">출처: GenRank.com · 측정 주 {esc(str(mx.get("week_start") or ""))}</span> '
-        f'<a class="hf-link" href="/found">발견 7가지 →</a></span>'
+        f'<span class="hero-fact-row"><span class="hf-no">발견</span><b>AI 6곳 1위를 한 잔씩 다 마시면 몇 %?</b> '
+        f'질문 <b>{s6["n"]}개</b> 중 <b>{s6["n_ge08"]}개</b>가 면허취소(0.08%) 이상 · '
+        f'최고 ‘{esc(mx["text"][:10])}…’ <b>{mx["total_bac"]:.3f}%</b> '
+        f'<a class="hf-link" href="{esc(q_max)}" target="_blank" rel="noopener">원문 ↗</a> '
+        f'<span class="src-line">출처: GenRank.com · 측정 주 {esc(wk_txt)}</span> '
+        f'<a class="hf-link" href="/found">7가지 →</a></span>'
     )
 
 
@@ -768,8 +770,17 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
     q_url = genrank_q_url(sel_q["slug"])
     c_url = genrank_c_url(sel_q.get("cat_key") or "products-food-spirits")
     nq = len(state["questions"])
-    ics_q = (f"/api/glass.ics?kind=morning&amp;d={quote(str(calc['drink_id']))}&amp;n={calc['glasses']:g}"
+    ics_q = (f"/api/glass.ics?kind=morning&amp;q={quote(str(sel_q['slug']))}&amp;d={quote(str(calc['drink_id']))}&amp;n={calc['glasses']:g}"
              f"&amp;w={calc['weight']:g}&amp;s={calc['sex']}&amp;h={calc['hours']:g}")
+    ics_drive_q = (f"/api/glass.ics?q={quote(str(sel_q['slug']))}&amp;d={quote(str(calc['drink_id']))}&amp;n={calc['glasses']:g}"
+                   f"&amp;w={calc['weight']:g}&amp;s={calc['sex']}&amp;h={calc['hours']:g}")
+    calc_api_q = (f"/api/calc?q={quote(str(sel_q['slug']))}&amp;d={quote(str(calc['drink_id']))}&amp;n={calc['glasses']:g}"
+                  f"&amp;w={calc['weight']:g}&amp;s={calc['sex']}&amp;h={calc['hours']:g}")
+    ent_sel = next((m.get("top_slug") for m in sel_q["models"]
+                    if m.get("drink_id") == calc["drink_id"] and m.get("top_slug")), None)
+    _ign_links = [(q_url, "질문 페이지"), (c_url, "분류")]
+    if ent_sel:
+        _ign_links.append((genrank_e_url(ent_sel), "1위 " + str(calc["drink_name"])))
     return f"""
 <form class="calcform" id="calcForm" onsubmit="return false">
 <section class="hero">
@@ -794,7 +805,7 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
         <span class="ignite-cap">시동 버튼</span>
         <span class="ignite-word" id="igniteWord">{ig['word']}</span>
         <span class="ignite-bac" id="igniteBac">{bac:.3f}<span class="pct">%</span></span>
-        <span class="ignite-hold" id="igniteHold">2초 꾹 누르기</span>
+        <span class="ignite-hold" id="igniteHold">2초 꾹 눌러 점검</span>
       </span>
     </button>
     <div class="ignite-side">
@@ -824,7 +835,7 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
       <p class="abvline" id="abvline">{esc(calc['drink_name'])} · {esc((KINDS.get(calc['kind']) or {}).get('serving'))} · 도수 {calc['abv']:g}% · 한 잔 {calc['per_glass_grams']:g}g</p>
     </div>
   </div>
-  <p class="src-wrap ignite-src">{src_line(week, [(q_url, "질문 페이지"), (c_url, "분류")])} · <span class="ignite-auto">조작하면 이 브라우저에 <b>자동 저장</b> — 「어젯잔 저장」 버튼 없이 다음 날 아침 열면 흐른 시간만큼 빼서 보여 줍니다(48시간 안).</span></p>
+  <p class="src-wrap ignite-src"><span id="ignSrcLinks">{src_line(week, _ign_links)}</span> · <a class="src-a" id="igniteApi" href="{calc_api_q}">이 판정 JSON /api/calc ↗</a> · <span class="ignite-auto">조작하면 이 브라우저에 <b>자동 저장</b> — 「어젯잔 저장」 버튼 없이 다음 날 아침 열면 흐른 시간만큼 빼서 보여 줍니다(48시간 안).</span></p>
   <p class="risk-now" id="riskNow">{risk_html}</p>
 </section>
 
@@ -869,7 +880,8 @@ def home_body(state: dict, calc: dict, q: dict) -> str:
         </div>
       </div>
       <div class="actions">
-        <a class="btn" id="icsLink" href="/api/glass.ics?d={esc(calc['drink_id'])}&amp;n={calc['glasses']:g}&amp;w={calc['weight']:g}&amp;s={calc['sex']}&amp;h={calc['hours']:g}">운전 가능 시각 알림 저장 (.ics)</a>
+        <a class="btn" id="icsLink" href="{ics_drive_q}">운전 가능 시각 알림 저장 (.ics)</a>
+        <a class="btn" id="calcApiLink" href="{calc_api_q}">계산 JSON 보기 (/api/calc)</a>
         <button type="button" class="btn" id="copyBtn">결과 복사</button>
       </div>
       <p class="revisit-note">위 시동 버튼에서 <b>한 잔 더 · 빼기 · 시간 슬라이더 · 질문/술 선택</b>을 바꾸는 즉시 이 브라우저에 <b>자동 저장</b>됩니다. 내일 아침 이 화면을 열면 <b>「어젯잔: 저장해 둔 잔을 불러왔습니다 — 지금 ○.○○○%」</b>로 먼저 열립니다(48시간 안).</p>

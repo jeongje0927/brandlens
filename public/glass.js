@@ -26,6 +26,7 @@
   var bacNow = $("bacNow"), bandText = $("bandText"), underText = $("underText");
   var t03t = $("t03t"), t0t = $("t0t"), peakV = $("peakV"), gramsV = $("gramsV");
   var abvline = $("abvline"), icsLink = $("icsLink"), morningIcs = $("morningIcs");
+  var calcApiLink = $("calcApiLink"), igniteApi = $("igniteApi");
   var sixList = $("sixList"), qText = $("qText"), modelsSrc = $("modelsSrc"), modelsFoot = $("modelsFoot");
   var savedNote = $("savedNote"), copyBtn = $("copyBtn");
   var sex = "m";
@@ -61,6 +62,11 @@
   }
 
   function fmtPct(v) { return (Math.round(v * 1000) / 1000).toFixed(3); }
+  function weekLabel(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ""));
+    if (!m) return String(s || "");
+    return m[1] + "년 " + parseInt(m[2], 10) + "월 " + parseInt(m[3], 10) + "일 주";
+  }
   function fmtHours(h) {
     if (h <= 0.0001) return "0분";
     var m = Math.round(h * 60), hh = Math.floor(m / 60), mm = m % 60;
@@ -88,8 +94,30 @@
   }
 
   function icsQuery(c, kind) {
-    return SITE_PATH + (kind ? "?kind=" + kind + "&" : "?") + "d=" + encodeURIComponent(drinkSel.value) +
+    return SITE_PATH + (kind ? "?kind=" + kind + "&" : "?") + "q=" + encodeURIComponent(qSel.value) + "&d=" + encodeURIComponent(drinkSel.value) +
       "&n=" + c.n + "&w=" + c.w + "&s=" + sex + "&h=" + c.h;
+  }
+  function apiQuery(c) {
+    return "/api/calc?q=" + encodeURIComponent(qSel.value) + "&d=" + encodeURIComponent(drinkSel.value) +
+      "&n=" + c.n + "&w=" + c.w + "&s=" + sex + "&h=" + c.h;
+  }
+  /* 시동 버튼 아래 출처 줄 — 질문·분류·1위 브랜드 원문 링크를 현재 선택에 맞게 다시 그린다 */
+  function igniteLinks(q) {
+    var el = document.getElementById("ignSrcLinks");
+    if (!el || !q) return;
+    var cat = q.cat_key || "products-food-spirits";
+    var ent = null;
+    for (var i = 0; i < q.models.length; i++) {
+      if (q.models[i].drink_id === drinkSel.value && q.models[i].top_slug) { ent = q.models[i].top_slug; break; }
+    }
+    var s = '출처: <a class="src-a" href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com</a> · 측정 주 ' + esc(weekLabel(q.week_start));
+    s += ' · <a class="src-a" href="https://www.genrank.com/ko-kr/q/' + encodeURIComponent(q.slug) + '" target="_blank" rel="noopener">질문 페이지 ↗</a>';
+    s += ' · <a class="src-a" href="https://www.genrank.com/ko-kr/c/' + encodeURIComponent(cat) + '" target="_blank" rel="noopener">분류 ↗</a>';
+    if (ent) {
+      var dn = (DATA.drinks[drinkSel.value] || {}).name || "";
+      s += ' · <a class="src-a" href="https://www.genrank.com/ko-kr/e/' + encodeURIComponent(ent) + '" target="_blank" rel="noopener">1위 ' + esc(dn) + ' ↗</a>';
+    }
+    el.innerHTML = s;
   }
 
   function render() {
@@ -108,6 +136,8 @@
     if (abvline) abvline.textContent = c.d.name + " · " + (c.d.kind === "whisky" ? "하이볼 한 잔 = 위스키 30mL" : (c.d.kind === "soju" ? "소주 한 잔 = 50mL" : (c.d.kind === "beer" ? "맥주 한 캔 = 500mL" : "와인 한 잔 = 150mL"))) + " · 도수 " + c.d.abv + "% · 한 잔 " + (Math.round(c.d.serving_ml * c.d.abv / 100 * DENSITY * 100) / 100) + "g";
     if (icsLink) icsLink.setAttribute("href", icsQuery(c));
     if (morningIcs) morningIcs.setAttribute("href", icsQuery(c, "morning"));
+    if (calcApiLink) calcApiLink.setAttribute("href", apiQuery(c));
+    if (igniteApi) igniteApi.setAttribute("href", apiQuery(c));
     if (hourSlider && document.activeElement !== hourSlider) hourSlider.value = String(Math.min(12, c.h));
     /* 시동 버튼 — 둘레는 지금 % ÷ 0.10 만큼 호박색으로 채워진다 */
     if (igniteFill) igniteFill.setAttribute("stroke-dashoffset", (RING_C * (1 - frac)).toFixed(1));
@@ -121,7 +151,8 @@
     if (igniteBac) igniteBac.innerHTML = fmtPct(c.now) + '<span class="pct">%</span>';
     if (igniteVerdict) igniteVerdict.textContent = ig.verdict;
     if (igniteUnder) igniteUnder.textContent = ig.under;
-    if (igniteHold) igniteHold.textContent = "2초 꾹 누르기";
+    if (igniteHold) igniteHold.textContent = "2초 꾹 눌러 점검";
+    igniteLinks(question(qSel.value));
     var picks = sixList ? sixList.querySelectorAll(".pick-name[data-drink]") : [];
     for (var i = 0; i < picks.length; i++) picks[i].classList.toggle("is-on", picks[i].getAttribute("data-drink") === drinkSel.value);
     var mgs = document.querySelectorAll("#sixGlasses .mg-btn[data-drink]");
@@ -144,7 +175,7 @@
     var q = question(slug);
     if (!q) return;
     if (qText) qText.textContent = q.text;
-    if (modelsSrc) modelsSrc.innerHTML = '출처: GenRank.com · <a href="https://www.genrank.com/ko-kr/q/' + encodeURIComponent(q.slug) + '" target="_blank" rel="noopener">질문 페이지 ↗</a>';
+    if (modelsSrc) modelsSrc.innerHTML = '출처: GenRank.com · 측정 주 ' + esc(weekLabel(q.week_start)) + ' · <a href="https://www.genrank.com/ko-kr/q/' + encodeURIComponent(q.slug) + '" target="_blank" rel="noopener">질문 페이지 ↗</a>';
     var qsrcLink = document.getElementById("qSelSrc");
     if (qsrcLink) qsrcLink.setAttribute("href", "https://www.genrank.com/ko-kr/q/" + encodeURIComponent(q.slug));
     var html = "";
@@ -425,7 +456,7 @@
     if (holdRaf) cancelAnimationFrame(holdRaf);
     if (igniteBtn) igniteBtn.classList.remove("is-holding");
     if (igniteRing) igniteRing.setAttribute("stroke-dashoffset", String(HOLD_C));
-    if (igniteHold) igniteHold.textContent = "2초 꾹 누르기";
+    if (igniteHold) igniteHold.textContent = "2초 꾹 눌러 점검";
   }
   function holdComplete() {
     holding = false;

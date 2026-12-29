@@ -1,4 +1,45 @@
-# 어젯잔 — 어제 마신 그 잔, 지금 시동이 걸리나 (v14)
+# 어젯잔 — 어제 마신 그 잔, 지금 시동이 걸리나 (v14.1)
+
+**AI 6곳 1위를 한 잔씩 다 마시면 몇 %?** — 송년회 다음 날 아침, 운전대 앞에 선 직장인이 여는 화면. 질문 하나에 AI 6곳이 1위로 꼽은 술을 한 잔씩 따르면 **질문 23개 중 11개가 면허취소(0.08%) 이상**(최고 0.223%). 그 술의 도수로 **내 잔**을 채워 지금 내 혈중알코올을 도로교통법 0.03%(면허정지)·0.08%(면허취소) 두 선과 견줍니다. 첫 화면의 **원형 「시동 버튼」을 2초 꾹 눌러 점검**하면 `시동 잠김 — 면허정지 기준(0.03%) 이상. 1시간 18분 뒤에 다시.` / `시동 열림 — 지금 0.020%.` 로 판정합니다. 탭 **한 잔 더 · 빼기**, **시간 흐르기**(폰을 기울이면 시간이 흐름 · 미지원이면 슬라이더), 조작 즉시 **자동 저장**(저장 버튼 없음) → 다음 날 아침 열면 흐른 시간만큼 빼서 먼저 보여 줍니다. **내일 아침 7시 시동 점검 알림(.ics)** 1탭, **지난주 대비 1위 바뀐 술 8종** 주간 훅.
+
+## 실제 화면 — 배포된 라이브 v14 실측 (390×844 · 1440×900)
+
+> 아래 이미지는 모두 **배포 주소 [brandlens-jeongje0927.vercel.app](https://brandlens-jeongje0927.vercel.app)** 를 Playwright Chromium 으로 2026-12-29 에 캡처한 실제 화면입니다(파일은 저장소 `docs/images/live-*.png` 에 커밋). 화면의 모든 수치·링크는 **서버 렌더 첫 HTML** 에 들어 있고 JS 없이도 그대로 보입니다.
+
+| 휴대전화 390×844 — 첫 화면 · 시동 잠김 (0.050%) | 2초 꾹 누르기 → 시동 점검 (잠김) |
+|---|---|
+| ![라이브 390 첫 화면 시동 잠김](docs/images/live-home-390-locked.png) | ![라이브 390 2초 꾹 시동 점검](docs/images/live-home-390-ignite-checked.png) |
+
+| 시간 4시간 → 시동 열림 (0.020%) | 자동 저장 → 다음 날 아침 재방문 390 |
+|---|---|
+| ![라이브 390 시동 열림](docs/images/live-home-390-open.png) | ![라이브 390 재방문](docs/images/live-home-390-revisit.png) |
+
+| `/design` 디자인 노트 390 | `/design` 시동 버튼 3상태 (열림 · 잠김 · 데이터 없음) |
+|---|---|
+| ![라이브 390 디자인 노트](docs/images/live-design-390.png) | ![라이브 390 시동 버튼 3상태](docs/images/live-design-ignite-states-390.png) |
+
+| `/found` 데이터에서 찾은 것 390 | 여섯 잔 비교 390 (`1위 N회 · 언급 M회 · 지난주 대비` + GenRank 링크) |
+|---|---|
+| ![라이브 390 발견](docs/images/live-found-390.png) | ![라이브 390 여섯 잔](docs/images/live-six-390.png) |
+
+**데스크톱 1440×900 — 첫 화면**
+
+![라이브 1440×900 데스크톱 첫 화면](docs/images/live-home-1440.png)
+
+**휴대폰 실측 — `tools/phone_audit.py` → [`docs/phone-check.md`](docs/phone-check.md)**
+
+| 항목 | 실측값 |
+|---|---|
+| 폭 7종(320·360·390·414·768·1280·1440) × 페이지 7개 = 49회 로드 | **가로 넘침 0**(scrollWidth == innerWidth 49/49) · **콘솔 오류 0** |
+| 390×844 첫 화면 안에 드는 것 | 제목 54px → 한 줄 소개 21px → 지난주 훅 → 데이터 훅(발견 1줄) → 시동 버튼 → 판정 → 한 잔 더/빼기 → 시간 슬라이더 → 아침 7시 .ics → 질문·술 선택 → **최대 825px ≤ 844 PASS** |
+| 누를 수 있는 칸 (390 홈) | 조작 칸 **32개 모두 높이 44px 이상**(최소 44px) |
+| 글자 크기 (390) | 최소 **11px** · 11px 미만 0개 · 제목 54px · 한 줄 소개 21px · 결과 숫자 44px |
+| 색 대비 (WCAG 2.1) | 먹 #1C1A17 / 종이 #F4F0E6 **15.26:1** · 기준선 붉은색 #8E1F12 **7.84:1** · 출처 호박색 #8A5312 **5.55:1** |
+| 반응형 배치 | `@media (max-width: 900px)` · `(max-width: 600px)` 두 꺾임점 — `glass.css` 전체가 모든 페이지 첫 HTML `<style>` 안에 인라인(외부 CSS 링크 0 · CDN 0) |
+
+> 위 이미지는 v14 라이브 배포본 기준입니다. v14.1 에서는 첫 화면 발견 줄이 **“AI 6곳 1위를 한 잔씩 다 마시면 몇 %?”** 로 바뀌고, 시동 버튼 아래 출처 줄에 질문·분류·엔티티·`/api/calc` JSON 링크가 붙으며, 모바일에서도 `.ignite-src`·`.qi-ext`·`.api-note` 링크가 보입니다(§3 · §6-1).
+
+---
 
 **송년회 다음 날 아침, 운전대 앞에 선 직장인이 여는 화면.** 어젯밤 마신 술의 도수로 **내 잔**을 채워 지금 내 혈중알코올을 도로교통법 0.03%(면허정지)·0.08%(면허취소) 두 선과 견줍니다. 첫 화면의 **원형 「시동 버튼」을 2초 꾹 누르면** `시동 잠김 — 면허정지 기준(0.03%) 이상. 1시간 18분 뒤에 다시.` / `시동 열림 — 지금 0.020%.` 로 판정합니다. 탭 **한 잔 더 · 빼기**, **시간 흐르기**(폰을 기울이면 시간이 흐름 · 미지원이면 슬라이더), 조작 즉시 **자동 저장**(저장 버튼 없음) → 다음 날 아침 열면 흐른 시간만큼 빼서 먼저 보여 줍니다. **내일 아침 7시 시동 점검 알림(.ics)** 1탭, 그리고 **지난주 대비 1위 바뀐 술 8종** 주간 훅.
 
@@ -95,24 +136,27 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
 
 ---
 
-## 4. 무엇을 하는 화면인가 (v14)
+## 4. 무엇을 하는 화면인가 (v14.1)
 
 - **쓰는 사람**: 송년회 다음 날 아침, 운전대 앞에 선 직장인. **여는 순간**: 어젯밤 몇 잔이었는지 가물가물할 때.
-- **첫 화면 = 시동 버튼 (v14-3 독창성)**: 종이·먹·호박 팔레트 그대로 만든 **원형 시동 버튼**. 둘레는 지금 혈중알코올 ÷ 0.10 만큼 호박색으로 차오르고, 가운데 `잠김·녹색/붉은색` + `0.050%` .
+- **첫 화면 맨 위 데이터 훅 (v14.1)**: 제목 `어젯잔` → 한 줄 소개 → 주간 훅 → **`발견 · AI 6곳 1위를 한 잔씩 다 마시면 몇 %?`** — 질문 23개 중 11개가 면허취소(0.08%) 이상 · 최고 ‘밀맥주 맛있는 거…’ 0.223% + `질문 원문 ↗` + `출처: GenRank.com · 측정 주 2026년 12월 27일 주`.
+- **첫 화면 = 시동 버튼 (v14-3 독창성)**: 종이·먹·호박 팔레트 그대로 만든 **원형 시동 버튼**. 둘레는 지금 혈중알코올 ÷ 0.10 만큼 호박색으로 차오르고, 가운데 `잠김·녹색/붉은색` + `0.050%` + `2초 꾹 눌러 점검` 안내.
   - **2초 꾹 누르기**(pointerdown → 2000ms · 안쪽 붉은 둘레 `#igniteRing` 이 차오름 · Space/Enter도 같음) → **시동 점검**:
     - `≥ 0.08%` **시동 잠김 — 면허취소 기준(0.08%) 이상. N시간 M분 뒤에 다시.**
     - `≥ 0.03%` **시동 잠김 — 면허정지 기준(0.03%) 이상. 1시간 18분 뒤에 다시.**
     - `< 0.03%` **시동 열림 — 지금 0.020%.**
     - 도수 미등록 술이면 **점검 불가 — 이 술은 도수 미등록입니다.**
-  - **탭 한 잔 더 / 빼기**(`#addGlassBtn` · `#subGlassBtn`) → 즉시 둘레·%·판정·.ics 링크·URL 갱신.
+  - **시동 버튼 바로 아래 출처 줄 (v14.1 · 모바일 포함)**: `출처: GenRank.com · 측정 주 … · 질문 페이지 ↗ · 분류 ↗ · 1위 {브랜드} ↗ · 이 판정 JSON /api/calc ↗` — 질문·술을 바꾸면 링크·JSON 주소도 함께 바뀝니다.
+  - **탭 한 잔 더 / 빼기**(`#addGlassBtn` · `#subGlassBtn`) → 즉시 둘레·%·판정·.ics 링크·`/api/calc` 주소·URL 갱신.
   - **시간 흐르기**: 슬라이더(`#hourSlider`, 0~12h). `DeviceOrientationEvent` 가 있으면 「기울여 시간 보내기」를 한 번 누른 뒤 폰을 기울이면 시간이 흐릅니다(미지원이면 슬라이더만).
   - **자동 저장(v14-2)**: 조작할 때마다 `localStorage["eotjeotjan:v1"]` 에 기록 — **「어젯잔 저장」 버튼 제거**. 다음 날 아침 열면 흐른 시간만큼 빼서 「어젯잔: 저장해 둔 잔을 불러왔습니다 — 지금 ○.○○○%」로 먼저 엽니다(48시간 안).
-  - **내일 아침 7시 시동 점검 알림(.ics)** 1탭 → `/api/glass.ics?kind=morning` 이 다음 07:00 KST VEVENT를 만듭니다(알림 문구에 지금 계산한 술·잔 수·%).
+  - **내일 아침 7시 시동 점검 알림(.ics) 1탭** → `/api/glass.ics?kind=morning&q=…&d=…&n=…&w=…&s=…&h=…` 가 다음 07:00 KST VEVENT를 만듭니다. 알림 문구에 질문 문장·측정 주·술·잔 수·%·판정이 들어가고, `URL:` 에 GenRank 질문 결과·`LOCATION:` 에 앱 질문 주소가 붙습니다(v14.1).
+  - **API 연동(v14.1)**: 같은 입력을 `GET /api/calc?q=…&d=…&n=…&w=…&s=…&h=…` 로도 받습니다 — `bac_now` · `ignite{state,word,verdict}` · `drunk_time_band` · `question{slug,text,week_start}` · `genrank_links{question,category,entity}` · `api{calc,ics_morning,ics_below_003}` · `page_links{question,drink}`. 페이지의 「계산 JSON 보기 (/api/calc)」 링크가 같은 주소를 가리킵니다.
   - **주간 재방문 훅**: `지난주 대비 1위 바뀐 술 8종 · 새 1위 6종 — 예: ‘가성비 좋은 맥주는?’ 칭따오 → 카스 3곳` (직전 주 스냅샷 `prev_week.py` 와 비교 · 새 주마다 문구가 바뀜 · `/found#weekly` 표).
   - **지금 시각 공공 데이터**: `지금 15시 — 14~16시는 3년간 음주운전 교통사고 1,591건(전체의 4.6%)이 난 시간대… 건수 1위 22~24시 6,266건(18.2%) · 전체 교통사고 중 음주 비중 1위 2~4시(28.5%) · 경찰청 2025년 단속 105,875건 · 재범률 44.0%` — 도로교통공단 TAAS·공공데이터포털·경찰청 보도자료 원문 링크.
 - **바로 아래 — 내 잔(눈금 잔)** · **여섯 잔** · **AI 6곳은 이렇게 답했다** · **데이터에서 찾은 것** · **술 질문 23개** · **왜 이 계산인가** 블록은 그대로 유지.
   - 여섯 잔 잔마다: 모델 · 술 · 도수·용량 · 한 잔 최대 % · 0.03% 칩 · **`1위 N회 · 언급 M회 · 지난주 대비 ±N/신규`** · `GenRank.com에서 이 술 ↗`(엔티티/질문).
-  - **자료 옆 출처(7a)**: 모든 수치 블록 옆에 `<span class="src-line">출처: GenRank.com · 측정 주 … · 질문/분류/엔티티 링크` — 첫 화면 발견 1줄·시동 아래·여섯 잔·모델 카드·발견 7가지·질문 목록·`/q` 표·`/drink` 표·`/category` 목록·`/how`·`/found`·`/design`.
+  - **자료 옆 출처(7a)**: 모든 수치 블록 옆에 `<span class="src-line">출처: GenRank.com · 측정 주 … · 질문/분류/엔티티 링크` — 첫 화면 발견 1줄·시동 아래·여섯 잔·모델 카드·발견 7가지·질문 목록·`/q` 표·`/drink` 표·`/category` 목록·`/how`·`/found`·`/design`. 모바일(≤600px)에서도 `.ignite-src`·`.qi-ext`·`.api-note` 를 숨기지 않습니다(v14.1).
 - **바깥 데이터**: 술 도수·한 잔 용량(제품 표기 59종), Widmark 식 상수(r 남 0.68·여 0.55 · 시간당 0.015%p · 에탄올 0.789), 도로교통법 제44조④·시행규칙 별표 28·제148조의2③, **도로교통공단 TAAS 음주운전 교통사고 시간대별 통계(2023~2025) + 경찰청 2025년 음주운전 단속**.
 
 ### 주요 경로
@@ -126,7 +170,7 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
 | `/found` | **00 지난주→이번 주** · 01 여섯 잔 표 · 02 술이 아닌 1위 · 03 한 잔 표 · 04 인용 출처 · 05 센 것 · 06 질문별 · 07 한계 · 공공 데이터 문단 |
 | `/how` | 계산식 · 법 기준 · 바깥 자료 · GenRank 데이터로 한 것 · **05 공공 데이터로 본 지금 시각(TAAS 12시간대 표)** · 06 한계 |
 | `/design` | 디자인 노트 — 색·활자·부품·**시동 버튼 3상태**·쓰지 않은 것·390 실측·빈 결과/지연/오류·자료 옆 출처·페이지 56개 제목 표 |
-| `/api/health` · `/api/refresh` · `/api/calc?...` · `/api/glass.ics?kind=morning` · `/api/glass.ics?...` · `/robots.txt` · `/sitemap.xml` | 상태·자동 갱신·계산 JSON(시동 판정 `ignite` · 지금 시각 밴드 포함)·캘린더 |
+| `/api/health` · `/api/refresh` · `/api/calc?...` · `/api/glass.ics?kind=morning` · `/api/glass.ics?...` · `/robots.txt` · `/sitemap.xml` | 상태·자동 갱신·계산 JSON(시동 판정 `ignite` · 지금 시각 밴드 · `genrank_links` · `api.ics_morning` 포함 v14.1)·캘린더(VEVENT `URL:` GenRank 질문 · `LOCATION:` 앱 질문) |
 
 ### 스크린샷 (실브라우저, Chromium 1440×900 · 390×844 — `docs/images/` 에 커밋)
 
@@ -194,7 +238,39 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
   7. **인용 출처** — 답변 138편 중 127편에 출처, **624건 · 도메인 205개**, 네이버 블로그·카페 **136건(21.8%)** — 1위 도메인 blog.naver.com 114건, Naver AI Briefing 120건 중 68건(56.7%) · Naver AI Tab 45.5% · Google AI Overviews 17.9% · Claude·Gemini·GPT 0건.
   8. **지난주(12-20 주) 대비** — 1위 바뀐 질문 **9개**(비교 23개) · 1위 바뀐 술 **8종** · 이번 주 새로 1위로 꼽힌 술 **6종**(호가든·기린 이치방·버드와이저·코로나 엑스트라·몽키 숄더·조니워커 그린 라벨 등). 예: ‘가성비 좋은 맥주는?’ 칭따오(1곳) → 카스(3곳).
 - **API 응답이 만드는 화면 값**: 여섯 잔(1위 술·도수·한 잔 %·합계·반전 문장·기본 잔) · 잔 행의 API 수치 · `/found` 표 전부 · `/api/calc.ignite` 시동 판정 · `/api/calc.drunk_time_band` 지금 시각 밴드.
-- **화면 곳곳에 GenRank.com 링크**: `glass_pages.src_line()`/`glass_render.src_line()` 로 수치 옆에 직접 — 자동 검사 `tools/source_check.py` **53/53 ALL PASS** → `docs/source-check.md`.
+- **화면 곳곳에 GenRank.com 링크**: `glass_pages.src_line()`/`glass_render.src_line()` 로 수치 옆에 직접 — 자동 검사 `tools/source_check.py` **65/65 ALL PASS** → `docs/source-check.md`.
+
+### 6-1. 화면 수치별 GenRank.com 원문 링크 매핑표 (v14.1)
+
+> 화면에서 수치를 보여 주는 **자리마다** 그 수치가 나온 GenRank.com 페이지로 가는 `<a href="https://www.genrank.com/…">` 가 **서버 렌더 첫 HTML에 그대로** 들어 있습니다(JS 동적 생성 아님). 주소 규칙은 GenRank.com `llms.txt` 가 밝힌 공개 형식 — 질문 `/ko-kr/q/{question-slug}` · 브랜드 `/ko-kr/e/{brand-slug}` · 카테고리 `/ko-kr/c/{category-slug}` · 출처 통계 `/ko-kr/sources`.
+
+| 화면에 보이는 수치 (측정 주 2026-12-27) | 어디에 | GenRank.com 원문 페이지 |
+|---|---|---|
+| 첫 화면 발견① **AI 6곳 1위를 한 잔씩 다 마시면 몇 %?** — 질문 23개 중 11개가 0.08% 이상 · 최고 ‘밀맥주 맛있는 거 추천해 줘’ 0.223% | `.hero-fact` (첫 화면 맨 위) | 질문 `https://www.genrank.com/ko-kr/q/food-beer-best-wheat-beer` · 맥주 분류 `/ko-kr/c/products-food-beer` |
+| 발견② 1위 엔티티 115개 중 3개는 술이 아니다 — 예 ‘선물용으로 좋은 위스키 추천해 줘’ Naver AI Tab 1위 ‘글렌캐런 글래스 트윈세트’ | `#found` 02 · `/found` | 질문 `/ko-kr/q/food-spirits-best-gift` · 엔티티 `/ko-kr/e/글렌캐런-글래스-트윈세트` |
+| 발견③ AI가 술 고를 때 인용한 출처 624건 중 136건(21.8%)이 네이버 블로그·카페 | `#found` 03 · `/found` | 출처 통계 `https://www.genrank.com/ko-kr/sources` · 위스키·증류주 분류 `/ko-kr/c/products-food-spirits` |
+| 발견④ 1위로 꼽힌 술 26종 중 13종은 한 잔에 이미 0.03% 이상 (맥주 11 · 와인 2) | `#found` 04 · `/found` | 맥주 분류 `/ko-kr/c/products-food-beer` · 와인 분류 `/ko-kr/c/products-food-wine` |
+| 발견⑤ 답변 138편에서 ‘운전’ 1편 · ‘혈중’ 0편 · ‘면허’ 0편 | `#found` 05 · `/found` | 맥주 분류 `/ko-kr/c/products-food-beer` + 세 분류(위스키·증류주/맥주/와인) 출처 줄 |
+| 발견⑥ 술의 도수를 말한 답 50편(36%) | `#found` 06 · `/found` | 질문 예시 `/ko-kr/q/food-spirits-best-bourbon` |
+| 발견⑦ 질문 하나에서 6곳 1위 평균 가짓수 4.3가지 | `#found` 07 · `/found` | 위스키·증류주 분류 `/ko-kr/c/products-food-spirits` |
+| **여섯 잔** (기본 질문 ‘하이볼 만들어 마시기 제일 좋은 위스키 추천해 줘’) 잔마다 1위 N회 · 언급 M회 · 지난주 대비 ±N | `#compare` 잔 6개 (`mg-src`·`mg-est`) | 질문 `/ko-kr/q/food-spirits-best-highball` · 엔티티 `…/e/산토리-가쿠빈`(GPT-6 Luna·Google AI Overviews·Naver AI Tab·Naver AI Briefing) · `…/e/조니워커-블랙-라벨`(Gemini 3.5 Flash-Lite) · `…/e/페이머스-그라우스`(Claude Haiku 5.5) · 분류 `/ko-kr/c/products-food-spirits` |
+| **시동 버튼 판정** 0.050% · 잠김 — 내 잔 = 선택한 질문·술·잔 수·몸무게·시간 | 첫 화면 `#ignite` 아래 `.ignite-src` (모바일 포함) | 질문 페이지 `/ko-kr/q/{선택한 질문}` · 분류 `/ko-kr/c/{분류}` · 1위 브랜드 `/ko-kr/e/{브랜드}` · 같은 값 JSON `/api/calc?…` |
+| **지난주 대비 1위 바뀐 술 8종** — 예 ‘가성비 좋은 맥주는?’ 칭따오 → 카스 3곳 | 첫 화면 `#weeklyHook` · `/found#weekly` | 질문 `/ko-kr/q/beers-offer-value-money-ko` · `/found` 지난주→이번 주 표 58행 |
+| 질문 목록 23개 (줄마다 1위 술 + GenRank 링크) · 질문별 6곳 1위 카드 | `#questions` · `#models` · `/q/{slug}` | 질문마다 `/ko-kr/q/{slug}` (23개) · 브랜드마다 `/ko-kr/e/{slug}` (86개) · 분류 3개 `/ko-kr/c/{key}` |
+| 술 26종 `한 잔이면 몇 %` 표 · AI 6곳이 꼽은 곳 | `/drink/{id}` | 질문 결과 `/ko-kr/q/{slug}` 행마다 + 엔티티 `/ko-kr/e/{slug}` |
+| 지금 시각 공공 데이터 (TAAS 34,430건 · 경찰청 105,875건) — GenRank 데이터 아님 | `#riskNow` · `/how` 05 | (공공) 도로교통공단 TAAS · 공공데이터포털 · 경찰청 보도자료 |
+
+**SSR 링크 검증 (초기 HTML 그대로 · JS 없이)**
+
+| 검사 | 값 |
+|---|---|
+| 홈 첫 HTML `<a href="https://www.genrank.com/ko-kr/…">` | **98개** (고유 32개) — q 23종 · e 86종 · c 3종 합계 115개 고유 링크가 사이트맵 56페이지에 걸쳐 있음 |
+| 홈 첫 HTML GenRank 링크 종류 | 질문(q) · 분류(c) · 엔티티(e) 모두 존재 · 형식 밖 링크 0 |
+| 사이트맵 56페이지 | 전부 HTTP 200 · 페이지마다 SSR GenRank `<a>` ≥ 2 · `측정 주` 표기 |
+| 모바일(≤600px)에서 자료 옆 링크 숨김 | **0** — `.ignite-src` · `.qi-ext` · `.api-note` 표시 (v14.1 에서 `display:none` 제거) |
+| 자동 검사 | `python3 tools/source_check.py` → **65/65 ALL PASS** → [`docs/source-check.md`](docs/source-check.md) |
+| 대표 링크 실제 열림 (브라우저·크롤러로 확인, 2026-12-29) | `/ko-kr/q/food-spirits-best-highball` · `/ko-kr/e/산토리-가쿠빈` · `/ko-kr/c/products-food-spirits` 모두 HTTP 200 — 제목·순위·1위 술이 API 응답과 일치. (`www.genrank.com` 은 Vercel 봇 완화 때문에 데이터센터 IP의 일반 `curl` 에는 429 챌린지를 주므로 브라우저·크롤러로 확인) |
+| 라이브 `curl` HTML 검사 | `tools/live_link_check.py` → 배포 후 [`docs/live-link-check.md`](docs/live-link-check.md) |
 
 ## 7. 검색 노출 · 주소 구조 (v14 — 56개)
 
@@ -226,7 +302,7 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
 
 | 점검 | 명령 | 결과 |
 |---|---|---|
-| 자료 옆 출처·링크 (7a) | `python3 tools/source_check.py` | **53/53 ALL PASS** → `docs/source-check.md` |
+| 자료 옆 출처·링크 (7a) | `python3 tools/source_check.py` | **65/65 ALL PASS** → `docs/source-check.md` (SSR GenRank 링크 98개 · 형식 · 모바일 숨김 0 · 사이트맵 56 · `/api/calc` · `.ics`) |
 | 주소별 meta (6b) | `python3 tools/seo_dump.py` | **56/56** 제목·설명·canonical·og 다름 · manifest 56 = sitemap 56 · HTML 일치 56/56 → `docs/seo-manifest.json` · `docs/seo-check.md` |
 | 자동 갱신 (7c) | `python3 tools/test_auto_refresh.py` | **6/6 ALL PASS** · `.github/workflows/weekly.yml` · `docs/weekly-refresh-log.md` |
 | 빈 결과·지연·오류 (8b) | `python3 tools/test_stability.py` | **10/10 ALL PASS** → `docs/stability-check.md` |
@@ -257,9 +333,9 @@ vercel.json          rewrite + crons(/api/refresh 20 15 * * *) + 보안 헤더
 .github/workflows/weekly.yml   새 주 자동 확인·갱신·커밋 → Vercel 재배포
 tools/build_snapshot.py · build_prev_summary.py · weekly_refresh.py · make_og.py · sync_glass_css.py
 tools/source_check.py · test_stability.py · test_auto_refresh.py · verify_findings.py · design_audit.py
-tools/seo_dump.py · phone_audit.py · capture_images.py · final_screenshots.py · verify_links.py
+tools/seo_dump.py · phone_audit.py · capture_images.py · final_screenshots.py · verify_links.py · live_link_check.py
 docs/source-check.md · seo-manifest.json · seo-check.md · stability-check.md · design-audit.md
-docs/findings-check.md · phone-check.md · revisit-check.md · weekly-refresh-log.md · images/*.png
+docs/findings-check.md · phone-check.md · revisit-check.md · weekly-refresh-log.md · live-link-check.md · images/*.png
 ```
 
 ## 11. 알아 둘 점

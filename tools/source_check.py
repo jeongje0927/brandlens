@@ -315,6 +315,65 @@ def main():
         f"ignite-sample {len(dg.find_all(cls='ignite-sample'))}")
     chk("/design 출처·측정 주 키커 + TAAS 링크", "/design", ("측정 주" in html and "taas.koroad.or.kr" in html), "")
 
+    # ---------- v14.1: SSR GenRank 링크 전수 · 공개 페이지 형식 · 모발일 숨김 0 · 데이터 훅 · API 연동 ----------
+    gr_home = [a.attrs.get("href") or "" for a in dom_home.find_all("a") if "genrank.com" in (a.attrs.get("href") or "")]
+    valid_re = re.compile(r"^https://www\.genrank\.com(/ko-kr/(q|c|e)/[^\s\"']+|/ko-kr/sources|/data/api|/?)$")
+    chk("홈 SSR HTML <a href> GenRank 링크 90개 이상 (JS 없이 첫 HTML에)", "/", len(gr_home) >= 90, f"{len(gr_home)}개 · 고유 {len(set(gr_home))}개")
+    bad_fmt = [h for h in gr_home if not valid_re.match(h)]
+    chk("홈 GenRank 링크 전부 공개 페이지 형식(/ko-kr/q·c·e/ 등) — 형식 밖 0", "/", not bad_fmt, f"형식 밖 {len(bad_fmt)}개 {bad_fmt[:2]}")
+    nq_home = sum(1 for h in gr_home if "/ko-kr/q/" in h)
+    nc_home = sum(1 for h in gr_home if "/ko-kr/c/" in h)
+    ne_home = sum(1 for h in gr_home if "/ko-kr/e/" in h)
+    chk("홈 GenRank 링크 종류: 질문(q) · 분류(c) · 엔티티(e) 모두 있음", "/", nq_home > 0 and nc_home > 0 and ne_home > 0, f"q {nq_home} · c {nc_home} · e {ne_home}")
+    hf = dom_home.find(cls="hero-fact")
+    hf_txt = hf.text() if hf else ""
+    chk("홈 첫 화면 데이터 훅 — 'AI 6곳 1위를 한 잔씩 다 마시면 몇 %?'", "/", "한 잔씩 다 마시면" in hf_txt and "몇 %" in hf_txt, hf_txt[:56])
+    chk("홈 발견 1줄 측정 주 값 있음 — 빈 '측정 주' 아님", "/", re.search(r"측정 주 \d{4}년 \d+월 \d+일 주", hf_txt) is not None, hf_txt[-72:])
+    ign_src = dom_home.find(cls="ignite-src")
+    ign_links = genrank_links(ign_src) if ign_src else []
+    chk("홈 시동 버튼 아래 출처 줄 — 질문·분류·엔티티·/api/calc 링크", "/",
+        ign_src is not None and any("/ko-kr/q/" in x for x in ign_links) and any("/ko-kr/c/" in x for x in ign_links)
+        and any("/ko-kr/e/" in x for x in ign_links) and any("/api/calc?" in (a.attrs.get("href") or "") for a in ign_src.find_all("a")),
+        f"GenRank 링크 {len(ign_links)} · API 링크 {sum(1 for a in (ign_src.find_all('a') if ign_src else []) if '/api/calc?' in (a.attrs.get('href') or ''))}")
+    from glass_css import CSS as _CSS
+    hidden_mobile = [c for c in ("ignite-src", "qi-ext", "api-note")
+                     if re.search(r"\." + c + r"\s*\{[^}]*display\s*:\s*none", _CSS)]
+    chk("모바일(≤600px)에서 자료 옆 링크 숨김 0 — .ignite-src · .qi-ext · .api-note", "/", not hidden_mobile, f"숨김 {hidden_mobile or '없음'}")
+    # 사이트맵 전 페이지(56) — SSR GenRank <a> ≥ 2 · 측정 주
+    sm_txt = client.get("/sitemap.xml").get_data(as_text=True)
+    sm_paths = [u.replace("https://brandlens-jeongje0927.vercel.app", "") or "/" for u in re.findall(r"<loc>(.*?)</loc>", sm_txt)]
+    weak = []
+    for pth in sm_paths:
+        rr = client.get(pth)
+        hh = rr.get_data(as_text=True)
+        n_links = len(re.findall(r'<a\b[^>]*href="https://www\.genrank\.com', hh))
+        if rr.status_code != 200 or n_links < 2 or "측정 주" not in hh:
+            weak.append((pth, rr.status_code, n_links))
+    chk(f"사이트맵 {len(sm_paths)}페이지 전부 HTTP 200 · SSR GenRank <a> ≥ 2 · 측정 주", "sitemap", len(sm_paths) >= 56 and not weak, f"페이지 {len(sm_paths)} · 약한 페이지 {len(weak)} {weak[:2]}")
+    # API 연동: /api/calc · /api/glass.ics
+    rc = client.get("/api/calc?q=food-beer-best-wheat-beer&d=cass-fresh&n=3&w=80&s=m&h=2")
+    cj = rc.get_json() or {}
+    gl = cj.get("genrank_links") or {}
+    api_ok = (rc.status_code == 200 and "ignite" in cj and (cj.get("api") or {}).get("ics_morning") and (cj.get("api") or {}).get("calc")
+              and (gl.get("question") or "").startswith("https://www.genrank.com/ko-kr/q/")
+              and (gl.get("category") or "").startswith("https://www.genrank.com/ko-kr/c/")
+              and (cj.get("question") or {}).get("slug") == "food-beer-best-wheat-beer")
+    chk("/api/calc — ignite · question.slug · genrank_links(q·c) · api.ics_morning·calc", "/api/calc", api_ok, f"HTTP {rc.status_code} · ignite {bool(cj.get('ignite'))} · links {sorted(gl)}")
+    ri = client.get((cj.get("api") or {}).get("ics_morning") or "/api/glass.ics?kind=morning")
+    itxt = ri.get_data(as_text=True)
+    chk("/api/glass.ics?kind=morning&q=… — 200 text/calendar · URL: GenRank 질문 링크 · LOCATION: 앱 질문 주소 · 질문 문장", "/api/glass.ics",
+        ri.status_code == 200 and "text/calendar" in ri.mimetype and "URL:https://www.genrank.com/ko-kr/q/food-beer-best-wheat-beer" in itxt
+        and "LOCATION:https://brandlens-jeongje0927.vercel.app/q/food-beer-best-wheat-beer" in itxt and "밀맥주" in itxt,
+        f"HTTP {ri.status_code} · {ri.mimetype}")
+    rd = client.get((cj.get("api") or {}).get("ics_below_003") or "/api/glass.ics")
+    dtxt = rd.get_data(as_text=True)
+    chk("/api/glass.ics?q=… (0.03% 아래 시각) — 200 · URL: GenRank 질문 링크 · LOCATION", "/api/glass.ics",
+        rd.status_code == 200 and "URL:https://www.genrank.com/ko-kr/q/" in dtxt and "LOCATION:https://brandlens-jeongje0927.vercel.app/q/" in dtxt,
+        f"HTTP {rd.status_code}")
+    chk("홈 계산 JSON 링크(#calcApiLink · #igniteApi) — SSR HTML 에 있음", "/",
+        'id="calcApiLink"' in home_html and 'id="igniteApi"' in home_html and home_html.count("/api/calc?") >= 2, f"{home_html.count('/api/calc?')}개")
+
+
     # re-run checks in good order? Keep as built.
     n_pass = sum(1 for c in checks if c[2])
     n = len(checks)
@@ -331,6 +390,8 @@ def main():
              "`glass_pages.src_line()` · `glass_render.src_line()` 가 `<span class=\"src-line\">` 로 그리고, 여섯 잔 잔마다 `.mg-src`(엔티티/질문) + `.mg-est`(1위 N회 · 언급 M회 · 지난주 대비)가 붙습니다.")
     L.append("- 2b ‘API 응답 핵심 결과’: 잔 행의 `1위 N회`(이 질문 6개 응답 rank=1 중 같은 술 수) · `언급 M회`(4주 cells_4w mentions 합) · `지난주 대비 ±N/신규`.")
     L.append("- 2a ‘다른 데이터 엮기’: `/` 의 `#riskNow` 와 `/how` 05절이 도로교통공단 TAAS(2023~2025) 시간대별 음주운전 사고 통계와 경찰청 2025년 단속·재범률을 지금 시각(KST) 밴드와 함께 보여 주고 원문 링크를 답니다.")
+    L.append("- v14.1 ‘SSR 정적 링크’: 홈 첫 HTML 의 `<a href=\"https://www.genrank.com/ko-kr/(q|c|e)/…\">` 를 그대로 파싱해 개수(≥90)·공개 페이지 형식·질문/분류/엔티티 종류를 검사합니다. 링크는 JS 가 아니라 서버 렌더 HTML 에 들어 있고, 모바일(≤600px)에서 `.ignite-src`·`.qi-ext`·`.api-note` 를 숨기지 않습니다. 사이트맵 전 페이지(56)에도 SSR GenRank 앵커 2개 이상과 측정 주가 있습니다.")
+    L.append("- v14.1 ‘첫 화면 데이터 훅·API 연동’: `.hero-fact` 의 ‘AI 6곳 1위를 한 잔씩 다 마시면 몇 %?’ 문장과 측정 주 값, 시동 버튼 아래 `질문·분류·엔티티·/api/calc` 링크, `/api/calc`(ignite·genrank_links·api.ics_morning) · `/api/glass.ics?kind=morning&q=…`(URL·LOCATION·질문 문장) 를 검사합니다.")
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     open(OUT, "w", encoding="utf-8").write("\n".join(L) + "\n")
     for name, path, okv, detail in checks:

@@ -100,7 +100,7 @@ def main():
         lines.append("\n## 200 아닌 내부 링크\n")
         for href, st in internal_bad:
             lines.append(f"- `{href}` → {st}")
-    lines.append("\n> 참고: GenRank.com 은 Vercel 봇 완화 뒤에 있어 데이터센터 IP의 일반 HTTP 클라이언트에는 403을 돌려줄 수 있다. 링크는 사이트가 공개하는 경로 규칙(`/ko-kr/q/{질문}`, `/ko-kr/e/{엔티티}`, `/ko-kr/c/{카테고리}`)으로 만들었고, 대표 링크는 브라우저(로그인 세션)에서 직접 열어 확인했다.\n")
+    lines.append("\n> 참고: GenRank.com 은 Vercel 봇 완화 뒤에 있어 데이터센터 IP의 일반 HTTP 클라이언트에는 403을 돌려줄 수 있다. 링크는 GenRank.com `llms.txt` 가 밝힌 공개 경로 규칙(`/ko-kr/q/{질문}`, `/ko-kr/e/{브랜드}`, `/ko-kr/c/{카테고리}`, `/ko-kr/sources`)으로 만들었고, 대표 링크(`/ko-kr/q/food-spirits-best-highball`, `/ko-kr/e/산토리-가쿠빈`, `/ko-kr/c/products-food-spirits`)는 2026-12-29 브라우저·크롤러로 HTTP 200 과 내용 일치를 확인했다. 배포된 라이브 첫 HTML 검사는 `tools/live_link_check.py` → `docs/live-link-check.md`.\n")
 
     open(args.out, "w", encoding="utf-8").write("\n".join(lines))
     print("wrote", args.out, "| pages", len(pages), "| genrank links", len(gen_links), kinds, "| internal", len(internal), "bad", len(internal_bad))

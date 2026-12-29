@@ -273,8 +273,8 @@ main { display: block; }
 }
 
 @media (max-width: 600px) {
-  .qi-ext { display: none; }
-  .qi-top { max-width: 46%; flex-basis: 46%; }
+  .qi-ext { display: inline; }
+  .qi-top { max-width: 50%; flex-basis: 50%; white-space: normal; text-align: right; }
 }
 
 @media (max-width: 900px) {
@@ -295,7 +295,7 @@ main { display: block; }
 .foundpage .tbl td { font-size: 13px; }
 
 @media (max-width: 600px) {
-  .api-note { display: none; }
+  .api-note { font-size: 11px; }
   .hero-sub { display: none; }
   .who { margin-top: 6px; padding-top: 6px; }
   .hero-fact-row { margin-top: 2px; line-height: 1.5; }
@@ -496,7 +496,8 @@ main { display: block; }
   .ignite .quick-time .flabel { font-size: 11px; line-height: 1.3; }
   #abvline { display: none; }
   .pickbar .flabel .fnote { display: none; }
-  .ignite-src { display: none; }
+  .ignite-src { display: block; }
+  .ignite-src .ignite-auto { display: none; }
   .hero-fact { margin-top: 3px; }
   .hero-hook { margin-top: 3px; }
   .ignite .actions { margin-top: 0; }

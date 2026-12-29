@@ -20,7 +20,7 @@ from glass_engine import (
 )
 from glass_render import (
     SITE, SOURCE_LINE, _fmt_hours, category_body, drink_body, esc, found_body, genrank_c_url,
-    genrank_q_url, glass_svg, home_body, layout, question_body, set_dynamic, set_week_text, src_line, week_label,
+    genrank_e_url, genrank_q_url, glass_svg, home_body, layout, question_body, set_dynamic, set_week_text, src_line, week_label,
     mglass_svg, sixglass_section,
 )
 
@@ -653,10 +653,11 @@ def page_design() -> Response:
   </table></div>
   <ul class="limits">
     <li><b>2초 꾹 누르기</b> — <span class="mono">pointerdown</span> → 2000ms 타이머. 누르는 동안 안쪽 붉은 둘레(<span class="mono">#igniteRing</span>, r=76)가 차오르고, 2초를 채우면 <b>시동 점검</b> 결과 문장으로 바뀝니다. 손을 떼면 처음으로 돌아갑니다(키보드 Space/Enter도 같음).</li>
-    <li><b>한 잔 더 / 빼기</b> — 큰 탭 버튼(<span class="mono">#addGlassBtn</span>·<span class="mono">#subGlassBtn</span>)으로 잔 수를 ±1. 누르는 즉시 둘레·%·판정·.ics 링크·URL이 함께 바뀝니다.</li>
+    <li><b>한 잔 더 / 빼기</b> — 큰 탭 버튼(<span class="mono">#addGlassBtn</span>·<span class="mono">#subGlassBtn</span>)으로 잔 수를 ±1. 누르는 즉시 둘레·%·판정·.ics 링크·<span class="mono">/api/calc</span> JSON 주소·URL이 함께 바뀝니다.</li>
     <li><b>시간 흐르기</b> — 슬라이더(<span class="mono">#hourSlider</span>, 0~12시간)가 기본. <span class="mono">DeviceOrientationEvent</span> 가 있는 폰에서는 「기울여 시간 보내기」를 한 번 누르면 폰을 기울일 때마다 시간이 흐릅니다(미지원 브라우저는 슬라이더만).</li>
     <li><b>자동 저장</b> — 조작할 때마다 <span class="mono">localStorage["eotjeotjan:v1"]</span> 에 기록합니다. 「어젯잔 저장」 버튼은 없앴습니다. 다음 날 아침 열면 흐른 시간만큼 빼서 「어젯잔: 저장해 둔 잔을 불러왔습니다 — 지금 ○.○○○%」로 먼저 열립니다(48시간 안).</li>
-    <li><b>내일 아침 7시 시동 점검 알림(.ics)</b> — <span class="mono">/api/glass.ics?kind=morning</span> 이 다음 07:00 KST에 VEVENT를 만듭니다. 1탭으로 캘린더에 들어가고, 알림 문구에 지금 계산한 술·잔 수·%가 들어갑니다.</li>
+    <li><b>내일 아침 7시 시동 점검 알림(.ics)</b> — <span class="mono">/api/glass.ics?kind=morning&amp;q=…&amp;d=…</span> 이 다음 07:00 KST에 VEVENT를 만듭니다. 1탭으로 캘린더에 들어가고, 알림 문구에 질문 문장·측정 주·술·잔 수·%·판정이 들어가며 <span class="mono">URL:</span> 에 GenRank 질문 결과·<span class="mono">LOCATION:</span> 에 앱 질문 주소가 붙습니다.</li>
+    <li><b>API 연동</b> — 같은 입력을 <span class="mono">/api/calc?q=…&amp;d=…&amp;n=…&amp;w=…&amp;s=…&amp;h=…</span> 로 받으면 <span class="mono">ignite</span> · <span class="mono">genrank_links{{question,category,entity}}</span> · <span class="mono">api{{calc,ics_morning,ics_below_003}}</span> · <span class="mono">drunk_time_band</span> 가 돌아옵니다. 시동 버튼 아래 「이 판정 JSON /api/calc ↗」 링크가 같은 주소입니다.</li>
     <li><b>지금 시각 공공 데이터</b> — 버튼 아래 한 줄은 도로교통공단 TAAS 음주운전 교통사고 시간대별 통계(2023~2025)에서 지금 시(KST) 밴드의 사고 건수·비중을 읽습니다. <a class="src-a" href="https://taas.koroad.or.kr" target="_blank" rel="noopener">도로교통공단 TAAS ↗</a></li>
   </ul>
 
@@ -706,7 +707,7 @@ def page_design() -> Response:
   <p class="hint">같은 문구가 실제 코드(<span class="mono">app.py</span> <span class="mono">@app.errorhandler</span> · <span class="mono">glass_pages.error_page</span> · <span class="mono">page_home</span> 첫 줄 · <span class="mono">_notice()</span> · <span class="mono">glass_render.layout()</span> slowNotice)에 들어 있고, 위 배너는 이 페이지의 실제 CSS로 그대로 렌더한 것입니다. 4가지 상태는 <span class="mono">python3 tools/test_stability.py</span> 로 재현합니다(ALL PASS).</p>
 
   <header class="sec-head"><span class="sec-no">08</span><h2>자료 옆 출처·링크 — 수치마다 그 자리에</h2><span class="sec-src">tools/source_check.py · docs/source-check.md</span></header>
-  <p class="hint">첫 화면 발견 1줄·시동 버튼 아래·여섯 잔(잔마다)·모델 카드·발견 7가지·질문 목록·/q 표·/drink 표·/category 목록 — 모든 수치 블록 옆에 <span class="mono">.src-line</span>(“출처: GenRank.com · 측정 주 …”)과 그 질문·분류·엔티티 페이지 링크가 붙습니다. 잔 행에는 API 응답 수치 <b>1위 N회 · 언급 M회 · 지난주 대비</b>가 함께 나옵니다. 자동 검사 30+ 케이스는 <span class="mono">python3 tools/source_check.py</span> → ALL PASS.</p>
+  <p class="hint">첫 화면 발견 1줄은 <b>“AI 6곳 1위를 한 잔씩 다 마시면 몇 %?”</b> 라는 질문으로 시작하고, 시동 버튼 아래 출처 줄에 질문·분류·1위 브랜드·<span class="mono">/api/calc</span> JSON 링크가 붙습니다. 모바일(≤600px)에서도 <span class="mono">.ignite-src</span>·<span class="mono">.qi-ext</span>·<span class="mono">.api-note</span> 를 숨기지 않습니다. 홈 첫 HTML 에 <span class="mono">&lt;a href="https://www.genrank.com/ko-kr/…"&gt;</span> 98개 · 사이트맵 56페이지 모두 2개 이상. 첫 화면 발견 1줄·시동 버튼 아래·여섯 잔(잔마다)·모델 카드·발견 7가지·질문 목록·/q 표·/drink 표·/category 목록 — 모든 수치 블록 옆에 <span class="mono">.src-line</span>(“출처: GenRank.com · 측정 주 …”)과 그 질문·분류·엔티티 페이지 링크가 붙습니다. 잔 행에는 API 응답 수치 <b>1위 N회 · 언급 M회 · 지난주 대비</b>가 함께 나옵니다. 자동 검사 65케이스는 <span class="mono">python3 tools/source_check.py</span> → ALL PASS.</p>
 
   <header class="sec-head"><span class="sec-no">09</span><h2>페이지 {n_pages}개 — 주소마다 다른 제목·설명·공유 그림</h2><span class="sec-src">sitemap.xml · <span class="mono">&lt;title&gt;·og:image</span> · docs/seo-manifest.json · docs/seo-check.md</span></header>
   <p class="hint">사이트맵 {n_pages}개 주소 전부가 서버 렌더 HTML이고, 페이지마다 <span class="mono">&lt;title&gt;</span>·<span class="mono">meta description</span>·<span class="mono">canonical</span>·<span class="mono">og:image</span> 가 따로 있습니다 ({n_pages}/{n_pages} 서로 다름 · 전수 점검 docs/seo-check.md). 아래 표는 <span class="mono">glass_pages.seo_manifest()</span> 가 뽑은 <span class="mono">docs/seo-manifest.json</span> 과 같은 값입니다.</p>
@@ -857,6 +858,16 @@ def api_calc(args) -> Response:
     _b = drunk_band_for_hour(_now_h)
     c["drunk_time_band"] = {"hour_kst": _now_h, "label": _b["label"], "accidents_2023_2025": _b["accidents"], "share_pct": _b["share"],
                             "source": PUBLIC_DATA["taas_url"], "portal": PUBLIC_DATA["portal_url"]}
+    cat = q.get("cat_key") or "products-food-spirits"
+    ent = next((m.get("top_slug") for m in q.get("models", []) if m.get("drink_id") == did and m.get("top_slug")), None)
+    qs = f"q={quote(str(q['slug']))}&d={quote(str(did))}&n={n:g}&w={w:g}&s={s}&h={h:g}"
+    c["question"] = {"slug": q["slug"], "text": q.get("text"), "week_start": q.get("week_start") or st["week"].get("week_start")}
+    c["genrank_links"] = {"question": genrank_q_url(q["slug"]), "category": genrank_c_url(cat),
+                           "entity": genrank_e_url(ent) if ent else None}
+    c["page_links"] = {"question": "/q/" + quote(str(q["slug"])), "drink": "/drink/" + quote(str(did))}
+    c["api"] = {"calc": "/api/calc?" + qs,
+                "ics_morning": "/api/glass.ics?kind=morning&" + qs,
+                "ics_below_003": "/api/glass.ics?" + qs}
     c["source"] = "GenRank.com API v2"
     r = Response(json.dumps(c, ensure_ascii=False), status=200, mimetype="application/json; charset=utf-8")
     r.headers["Cache-Control"] = "public, max-age=0, s-maxage=600"
@@ -873,6 +884,7 @@ def api_ics(args) -> Response:
     c = calc(w, s, did, n, h)
     now = datetime.now(KST)
     kind = (args.get("kind") or "").strip().lower()
+    site_q_url = SITE + "/q/" + quote(str(q["slug"]))
     if kind == "morning":
         # 내일 아침 7시 시동 점검 알림 — 다음 07:00 KST (오늘 7시 전이면 오늘 7시)
         target = now.replace(hour=7, minute=0, second=0, microsecond=0)
@@ -882,8 +894,10 @@ def api_ics(args) -> Response:
         stamp = now.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         summary = "어젯잔 — 아침 7시 시동 점검"
         desc = (f"어젯잔: {c['drink_name']} {c['glasses']:g}잔 · {c['weight']:g}kg {'남' if c['sex']=='m' else '여'} · 마신 지 {c['hours']:g}시간 → 지금 {c['bac_now']:.3f}% ({c['band_text']}). "
+                f"질문: {q.get('text') or q['slug']} (GenRank.com {q.get('week_start') or st['week'].get('week_start')} 주 측정) · "
                 f"0.03% 아래로 {_fmt_hours(c['remain_03'])} 뒤, 0으로 {_fmt_hours(c['remain_zero'])} 뒤(추정). "
                 "아침에 이 화면을 열어 시동 버튼을 2초 눌러 확인하세요. Widmark 식 참고값 · 출처: GenRank.com")
+        src_url = genrank_q_url(q["slug"])
         ics = "\r\n".join([
             "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//eotjeotjan//GenRank contest dev//KO", "CALSCALE:GREGORIAN",
             "BEGIN:VTIMEZONE", "TZID:Asia/Seoul", "BEGIN:STANDARD", "DTSTART:19700101T000000",
@@ -895,6 +909,8 @@ def api_ics(args) -> Response:
             f"DTEND;TZID=Asia/Seoul:{fmt(target + timedelta(minutes=15))}",
             f"SUMMARY:{_ics_escape(summary)}",
             f"DESCRIPTION:{_ics_escape(desc)}",
+            f"URL:{src_url}",
+            f"LOCATION:{site_q_url}",
             "BEGIN:VALARM", "TRIGGER:PT0M", "ACTION:DISPLAY", f"DESCRIPTION:{_ics_escape(summary)}", "END:VALARM",
             "END:VEVENT", "END:VCALENDAR", "",
         ])
@@ -913,6 +929,7 @@ def api_ics(args) -> Response:
     summary = "어젯잔 — 0.03% 아래로 (운전 가능 시각, 추정)"
     desc = (
         f"{c['drink_name']} {c['glasses']:g}잔 · {c['weight']:g}kg {'남' if c['sex']=='m' else '여'} · 마신 지 {c['hours']:g}시간 → 지금 {c['bac_now']:.3f}%. "
+        f"질문: {q.get('text') or q['slug']} (GenRank.com {q.get('week_start') or st['week'].get('week_start')} 주 측정) · "
         f"0.03% 아래로 {_fmt_hours(c['remain_03'])} 뒤, 0으로 {_fmt_hours(c['remain_zero'])} 뒤(추정). "
         "Widmark 식 참고값이며 실제 측정과 다를 수 있습니다. 조금이라도 의심스러우면 운전하지 마세요. 출처: GenRank.com"
     )
@@ -927,6 +944,8 @@ def api_ics(args) -> Response:
         f"DTEND;TZID=Asia/Seoul:{fmt(target + timedelta(minutes=15))}",
         f"SUMMARY:{_ics_escape(summary)}",
         f"DESCRIPTION:{_ics_escape(desc)}",
+        f"URL:{genrank_q_url(q['slug'])}",
+        f"LOCATION:{site_q_url}",
         "BEGIN:VALARM", "TRIGGER:-PT15M", "ACTION:DISPLAY", f"DESCRIPTION:{_ics_escape(summary)}", "END:VALARM",
         "END:VEVENT", "END:VCALENDAR", "",
     ])

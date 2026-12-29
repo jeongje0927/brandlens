@@ -1,6 +1,6 @@
 # 어젯잔 — 빈 결과·지연·오류 상태 점검 (2026-12-29 · v14)
 
-- 실행: 2026-12-29 15:24 KST · `python3 tools/test_stability.py` (Flask test_client)
+- 실행: 2026-12-29 16:24 KST · `python3 tools/test_stability.py` (Flask test_client)
 - 케이스 **10개** · 통과 **10개** · 결과 **ALL PASS**
 
 | 케이스 | 결과 | 어떻게 만드나 | HTTP | 화면에 나오는 것 |
@@ -11,7 +11,7 @@
 | 2-b) 빈 목록(분류 0개) → #emptyList 문장으로 200 | PASS | glass_pages.state() → questions: [] · /category/products-food-beer | HTTP 200 | 이번 측정 주에는 이 분류에 결과가 있는 질문이 없습니다. + GenRank.com 카테고리에서 확인 ↗ |
 | 3-a) 부분 응답(28문항 중 6문항만) → / · /found · /design · /q 200 (500 없음) | PASS | snapshot_cache.remember() 로 나머지 질문 결과를 빈 responses·entities 로 | HTTP 200/200/200/200 · 질문 23 · 6곳 1위 엔티티 19 | 질문은 남지만 1위 엔티티가 비어도 500 이 나지 않고 폴백 문장으로 그립니다. |
 | 3-b) 전부 빈 응답(over03·kinds·max 빈 배열) → 200 + 폴백 문장 | PASS | 모든 질문 결과를 빈 responses·entities 로 (12-27 500 의 glass_render 489·513·905행 조건) | HTTP 200/200/200 | 여섯 잔 합계를 만들지 못했습니다 / 이번 주 1위로 꼽힌 술의 도수 정보가 없습니다 — 폴백 문장 |
-| 3-c) 빈 응답에서도 /found 에 폴백 문장이 나온다 | PASS | glass_render.found_body / found_html 가드 | len 64878 | 폴백 문장 존재 |
+| 3-c) 빈 응답에서도 /found 에 폴백 문장이 나온다 | PASS | glass_render.found_body / found_html 가드 | len 64969 | 폴백 문장 존재 |
 | 4) 필드 없음(entities·citations·cells_4w·response_text 누락) → 200 · ‘1위 없음’ 폴백 | PASS | responses 에서 entities·citations·response_text 제거, cells_4w 키 없음 | HTTP 200/200/200/200 | 6곳의 1위가 비어 ‘1위 없음’ 으로 그리고, 잔 행은 ‘GenRank 응답 1위 없음’ · 인용 표는 ‘없습니다’ 문장 |
 | 4-b) 필드 없음 응답에도 잔 행 폴백(1위 없음) 표시 | PASS | glass_render._est_line |  | GenRank 응답 1위 없음 |
 | 5) 3초 지연 안내 — #slowNotice + setTimeout 3000ms | PASS | glass_render.layout() 모든 페이지 | HTTP 200 | 응답이 3초 넘게 걸리고 있습니다 — GenRank.com 응답을 기다리는 중입니다. 잠시만 기다려 주세요. 화면이 준비되면 이 안내는 사라집니다. |

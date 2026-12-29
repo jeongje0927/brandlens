@@ -1,70 +1,70 @@
 # 어젯잔 — 링크·페이지 검증 기록
 
-- 생성: 2026-12-29 15:24 KST · 대상: 로컬 Flask + 스냅샷 폴백
+- 생성: 2026-12-29 16:24 KST · 대상: 로컬 Flask + 스냅샷 폴백
 - 사이트맵 페이지 **56개** (전부 HTTP 200: 예)
 - 화면에 실린 GenRank.com 개별 링크 **112개** — 질문(q) 23 · 엔티티(e) 86 · 카테고리(c) 3
-- 내부 링크 **57개** (200 아니면: 0개)
+- 내부 링크 **58개** (200 아니면: 0개)
 
 ## 페이지 (사이트맵)
 
 | 경로 | HTTP | 바이트 |
 |---|---|---|
-| `/` | 200 | 144,193 |
-| `/how` | 200 | 46,665 |
-| `/found` | 200 | 73,881 |
-| `/design` | 200 | 61,781 |
-| `/category/products-food-spirits` | 200 | 39,734 |
-| `/category/products-food-beer` | 200 | 39,181 |
-| `/category/products-food-wine` | 200 | 39,756 |
-| `/q/food-spirits-best-bourbon` | 200 | 44,986 |
-| `/q/food-spirits-best-gift` | 200 | 44,460 |
-| `/q/food-spirits-best-highball` | 200 | 44,339 |
-| `/q/food-spirits-best-single-malt-2` | 200 | 43,649 |
-| `/q/food-spirits-transactional-gift` | 200 | 44,057 |
-| `/q/whiskeys-beginners-ko` | 200 | 45,023 |
-| `/q/whiskeys-offer-value-money-ko` | 200 | 44,301 |
-| `/q/food-spirits-best-soju` | 200 | 43,021 |
-| `/q/beers-offer-value-money-ko` | 200 | 43,272 |
-| `/q/food-beer-best-convenience-store-beer` | 200 | 44,987 |
-| `/q/food-beer-best-dark-beer` | 200 | 43,384 |
-| `/q/food-beer-best-general` | 200 | 43,708 |
-| `/q/food-beer-best-general-2` | 200 | 43,278 |
-| `/q/food-beer-best-lager` | 200 | 44,089 |
-| `/q/food-beer-best-wheat-beer` | 200 | 43,783 |
-| `/q/budget-friendly-wines-ko` | 200 | 44,138 |
-| `/q/food-wine-best-general` | 200 | 43,796 |
-| `/q/food-wine-best-red-wine` | 200 | 44,104 |
-| `/q/food-wine-best-sparkling-wine` | 200 | 43,784 |
-| `/q/food-wine-best-white-wine` | 200 | 43,715 |
-| `/q/food-wine-best-wine-gift` | 200 | 44,332 |
-| `/q/food-wine-best-wine-pairing-2` | 200 | 43,919 |
-| `/q/wines-beginners-ko` | 200 | 42,382 |
-| `/drink/cass-fresh` | 200 | 42,125 |
-| `/drink/asahi-super-dry` | 200 | 42,688 |
-| `/drink/heineken` | 200 | 41,394 |
-| `/drink/paulaner-weissbier` | 200 | 41,992 |
-| `/drink/glenfiddich-12` | 200 | 41,192 |
-| `/drink/suntory-kakubin` | 200 | 41,289 |
-| `/drink/hwayo-25` | 200 | 40,231 |
-| `/drink/johnnie-black` | 200 | 42,697 |
-| `/drink/makers-mark` | 200 | 42,281 |
-| `/drink/montes-alpha-cs` | 200 | 41,949 |
-| `/drink/guinness-draught` | 200 | 41,774 |
-| `/drink/montes-classic-cs` | 200 | 40,977 |
-| `/drink/jim-beam-white` | 200 | 42,550 |
-| `/drink/hoegaarden` | 200 | 42,071 |
-| `/drink/ardbeg-10` | 200 | 40,383 |
-| `/drink/pilsner-urquell` | 200 | 40,138 |
-| `/drink/buffalo-trace` | 200 | 41,498 |
-| `/drink/kirin-ichiban` | 200 | 41,820 |
-| `/drink/ballantines-finest` | 200 | 41,061 |
-| `/drink/blue-moon` | 200 | 40,571 |
-| `/drink/wild-turkey-101` | 200 | 40,359 |
-| `/drink/chivas-12` | 200 | 40,296 |
-| `/drink/budweiser` | 200 | 39,994 |
-| `/drink/corona-extra` | 200 | 39,487 |
-| `/drink/monkey-shoulder` | 200 | 40,053 |
-| `/drink/johnnie-green` | 200 | 39,945 |
+| `/` | 200 | 144,887 |
+| `/how` | 200 | 46,756 |
+| `/found` | 200 | 73,972 |
+| `/design` | 200 | 62,810 |
+| `/category/products-food-spirits` | 200 | 39,825 |
+| `/category/products-food-beer` | 200 | 39,272 |
+| `/category/products-food-wine` | 200 | 39,847 |
+| `/q/food-spirits-best-bourbon` | 200 | 45,077 |
+| `/q/food-spirits-best-gift` | 200 | 44,551 |
+| `/q/food-spirits-best-highball` | 200 | 44,430 |
+| `/q/food-spirits-best-single-malt-2` | 200 | 43,740 |
+| `/q/food-spirits-transactional-gift` | 200 | 44,148 |
+| `/q/whiskeys-beginners-ko` | 200 | 45,114 |
+| `/q/whiskeys-offer-value-money-ko` | 200 | 44,392 |
+| `/q/food-spirits-best-soju` | 200 | 43,112 |
+| `/q/beers-offer-value-money-ko` | 200 | 43,363 |
+| `/q/food-beer-best-convenience-store-beer` | 200 | 45,078 |
+| `/q/food-beer-best-dark-beer` | 200 | 43,475 |
+| `/q/food-beer-best-general` | 200 | 43,799 |
+| `/q/food-beer-best-general-2` | 200 | 43,369 |
+| `/q/food-beer-best-lager` | 200 | 44,180 |
+| `/q/food-beer-best-wheat-beer` | 200 | 43,874 |
+| `/q/budget-friendly-wines-ko` | 200 | 44,229 |
+| `/q/food-wine-best-general` | 200 | 43,887 |
+| `/q/food-wine-best-red-wine` | 200 | 44,195 |
+| `/q/food-wine-best-sparkling-wine` | 200 | 43,875 |
+| `/q/food-wine-best-white-wine` | 200 | 43,806 |
+| `/q/food-wine-best-wine-gift` | 200 | 44,423 |
+| `/q/food-wine-best-wine-pairing-2` | 200 | 44,010 |
+| `/q/wines-beginners-ko` | 200 | 42,473 |
+| `/drink/cass-fresh` | 200 | 42,216 |
+| `/drink/asahi-super-dry` | 200 | 42,779 |
+| `/drink/heineken` | 200 | 41,485 |
+| `/drink/paulaner-weissbier` | 200 | 42,083 |
+| `/drink/glenfiddich-12` | 200 | 41,283 |
+| `/drink/suntory-kakubin` | 200 | 41,380 |
+| `/drink/hwayo-25` | 200 | 40,322 |
+| `/drink/johnnie-black` | 200 | 42,788 |
+| `/drink/makers-mark` | 200 | 42,372 |
+| `/drink/montes-alpha-cs` | 200 | 42,040 |
+| `/drink/guinness-draught` | 200 | 41,865 |
+| `/drink/montes-classic-cs` | 200 | 41,068 |
+| `/drink/jim-beam-white` | 200 | 42,641 |
+| `/drink/hoegaarden` | 200 | 42,162 |
+| `/drink/ardbeg-10` | 200 | 40,474 |
+| `/drink/pilsner-urquell` | 200 | 40,229 |
+| `/drink/buffalo-trace` | 200 | 41,589 |
+| `/drink/kirin-ichiban` | 200 | 41,911 |
+| `/drink/ballantines-finest` | 200 | 41,152 |
+| `/drink/blue-moon` | 200 | 40,662 |
+| `/drink/wild-turkey-101` | 200 | 40,450 |
+| `/drink/chivas-12` | 200 | 40,387 |
+| `/drink/budweiser` | 200 | 40,085 |
+| `/drink/corona-extra` | 200 | 39,578 |
+| `/drink/monkey-shoulder` | 200 | 40,144 |
+| `/drink/johnnie-green` | 200 | 40,036 |
 
 ## GenRank.com 링크 (화면에 나온 것)
 
@@ -183,4 +183,4 @@
 | q | whiskeys-offer-value-money-ko | 11 | <https://www.genrank.com/ko-kr/q/whiskeys-offer-value-money-ko> |
 | q | wines-beginners-ko | 4 | <https://www.genrank.com/ko-kr/q/wines-beginners-ko> |
 
-> 참고: GenRank.com 은 Vercel 봇 완화 뒤에 있어 데이터센터 IP의 일반 HTTP 클라이언트에는 403을 돌려줄 수 있다. 링크는 사이트가 공개하는 경로 규칙(`/ko-kr/q/{질문}`, `/ko-kr/e/{엔티티}`, `/ko-kr/c/{카테고리}`)으로 만들었고, 대표 링크는 브라우저(로그인 세션)에서 직접 열어 확인했다.
+> 참고: GenRank.com 은 Vercel 봇 완화 뒤에 있어 데이터센터 IP의 일반 HTTP 클라이언트에는 403을 돌려줄 수 있다. 링크는 GenRank.com `llms.txt` 가 밝힌 공개 경로 규칙(`/ko-kr/q/{질문}`, `/ko-kr/e/{브랜드}`, `/ko-kr/c/{카테고리}`, `/ko-kr/sources`)으로 만들었고, 대표 링크(`/ko-kr/q/food-spirits-best-highball`, `/ko-kr/e/산토리-가쿠빈`, `/ko-kr/c/products-food-spirits`)는 2026-12-29 브라우저·크롤러로 HTTP 200 과 내용 일치를 확인했다. 배포된 라이브 첫 HTML 검사는 `tools/live_link_check.py` → `docs/live-link-check.md`.
