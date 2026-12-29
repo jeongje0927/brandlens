@@ -2,9 +2,9 @@
 
 **AI 6곳 1위를 한 잔씩 다 마시면 몇 %?** — 송년회 다음 날 아침, 운전대 앞에 선 직장인이 여는 화면. 질문 하나에 AI 6곳이 1위로 꼽은 술을 한 잔씩 따르면 **질문 23개 중 11개가 면허취소(0.08%) 이상**(최고 0.223%). 그 술의 도수로 **내 잔**을 채워 지금 내 혈중알코올을 도로교통법 0.03%(면허정지)·0.08%(면허취소) 두 선과 견줍니다. 첫 화면의 **원형 「시동 버튼」을 2초 꾹 눌러 점검**하면 `시동 잠김 — 면허정지 기준(0.03%) 이상. 1시간 18분 뒤에 다시.` / `시동 열림 — 지금 0.020%.` 로 판정합니다. 탭 **한 잔 더 · 빼기**, **시간 흐르기**(폰을 기울이면 시간이 흐름 · 미지원이면 슬라이더), 조작 즉시 **자동 저장**(저장 버튼 없음) → 다음 날 아침 열면 흐른 시간만큼 빼서 먼저 보여 줍니다. **내일 아침 7시 시동 점검 알림(.ics)** 1탭, **지난주 대비 1위 바뀐 술 8종** 주간 훅.
 
-## 실제 화면 — 배포된 라이브 v14 실측 (390×844 · 1440×900)
+## 실제 화면 — 배포된 라이브 v14.1 실측 (390×844 · 1440×900)
 
-> 아래 이미지는 모두 **배포 주소 [brandlens-jeongje0927.vercel.app](https://brandlens-jeongje0927.vercel.app)** 를 Playwright Chromium 으로 2026-12-29 에 캡처한 실제 화면입니다(파일은 저장소 `docs/images/live-*.png` 에 커밋). 화면의 모든 수치·링크는 **서버 렌더 첫 HTML** 에 들어 있고 JS 없이도 그대로 보입니다.
+> 아래 이미지는 모두 **배포 주소 [brandlens-jeongje0927.vercel.app](https://brandlens-jeongje0927.vercel.app)** 를 Playwright Chromium 으로 2026-12-29 v14.1 배포 후 다시 캡처한 실제 화면입니다(파일은 저장소 `docs/images/live-*.png` 에 커밋). 화면의 모든 수치·링크는 **서버 렌더 첫 HTML** 에 들어 있고 JS 없이도 그대로 보입니다.
 
 | 휴대전화 390×844 — 첫 화면 · 시동 잠김 (0.050%) | 2초 꾹 누르기 → 시동 점검 (잠김) |
 |---|---|
@@ -37,7 +37,7 @@
 | 색 대비 (WCAG 2.1) | 먹 #1C1A17 / 종이 #F4F0E6 **15.26:1** · 기준선 붉은색 #8E1F12 **7.84:1** · 출처 호박색 #8A5312 **5.55:1** |
 | 반응형 배치 | `@media (max-width: 900px)` · `(max-width: 600px)` 두 꺾임점 — `glass.css` 전체가 모든 페이지 첫 HTML `<style>` 안에 인라인(외부 CSS 링크 0 · CDN 0) |
 
-> 위 이미지는 v14 라이브 배포본 기준입니다. v14.1 에서는 첫 화면 발견 줄이 **“AI 6곳 1위를 한 잔씩 다 마시면 몇 %?”** 로 바뀌고, 시동 버튼 아래 출처 줄에 질문·분류·엔티티·`/api/calc` JSON 링크가 붙으며, 모바일에서도 `.ignite-src`·`.qi-ext`·`.api-note` 링크가 보입니다(§3 · §6-1).
+> 위 화면은 v14.1 라이브 배포본입니다 — 첫 화면 발견 줄이 **“AI 6곳 1위를 한 잔씩 다 마시면 몇 %?”** 로 시작하고, 시동 버튼 아래 출처 줄에 `질문 페이지 ↗ · 분류 ↗ · 1위 {브랜드} ↗ · 이 판정 JSON /api/calc ↗` 가 붙으며, 모바일에서도 `.ignite-src`·`.qi-ext`·`.api-note` 링크가 보입니다(§3 · §6-1). 라이브 캡처 중 콘솔 오류 0 · 시동 점검(잠김)→시간 4h(열림 0.020%)→자동 저장 재방문 문구까지 실제 동작 확인.
 
 ---
 
@@ -98,7 +98,9 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
 - 로그(`docs/weekly-refresh-log.md`) 실측: `2026-12-29 15:21 KST | 2026-12-27 | 2026-12-27 | 변경 없음 | 스냅샷이 이미 최신 주 — 커밋할 것 없음`.
 - 점검: `python3 tools/test_auto_refresh.py` → **ALL PASS (6/6)** — 같은 주→저장 즉시 · 새 주→live 재읽기 · `/runs` 실패→저장+배너 · `refresh_now()` 캐시 비움 · **live 오탐 배너 없음**(스냅샷 히트 21건이어도 `from_snapshot` False) · **일괄 1회 호출**(질문별 호출 0회, 질문 23).
 
-## 3. 실제 화면 (실브라우저 Chromium 캡처 — 저장소에 들어 있는 이미지)
+## 3. 실제 화면 — 세부 페이지 (실브라우저 Chromium 캡처 — 저장소에 들어 있는 이미지)
+
+> 맨 위 「실제 화면 — 배포된 라이브 v14.1 실측」이 배포본 최신 캡처입니다. 아래 표는 v14 때 세부 페이지(`/found`·`/design`·여섯 잔 등)를 로컬 서버에서 잡은 참고 캡처입니다.
 
 | | |
 |---|---|
@@ -270,7 +272,7 @@ GENRANK_API_KEY=<발급받은 키> python3 app.py        # http://127.0.0.1:8000
 | 모바일(≤600px)에서 자료 옆 링크 숨김 | **0** — `.ignite-src` · `.qi-ext` · `.api-note` 표시 (v14.1 에서 `display:none` 제거) |
 | 자동 검사 | `python3 tools/source_check.py` → **65/65 ALL PASS** → [`docs/source-check.md`](docs/source-check.md) |
 | 대표 링크 실제 열림 (브라우저·크롤러로 확인, 2026-12-29) | `/ko-kr/q/food-spirits-best-highball` · `/ko-kr/e/산토리-가쿠빈` · `/ko-kr/c/products-food-spirits` 모두 HTTP 200 — 제목·순위·1위 술이 API 응답과 일치. (`www.genrank.com` 은 Vercel 봇 완화 때문에 데이터센터 IP의 일반 `curl` 에는 429 챌린지를 주므로 브라우저·크롤러로 확인) |
-| 라이브 `curl` HTML 검사 | `tools/live_link_check.py` → 배포 후 [`docs/live-link-check.md`](docs/live-link-check.md) |
+| 라이브 `curl` HTML 검사 (v14.1 배포 후, 2026-12-29 16:31 KST) | `tools/live_link_check.py` → [`docs/live-link-check.md`](docs/live-link-check.md) — 7페이지 **249 앵커 · 고유 35링크** · 홈 98 · `/found` 98 · `/q` 16 · `/drink` 13 · `/category` 13 · `/how` 9 · `/design` 2 · 형식 밖 0 · 전부 HTTP 200. 사이트맵 **56/56 HTTP 200** · `/api/calc` 200(`ignite`·`genrank_links`) · `/api/glass.ics` 200(`URL:` GenRank 질문 · `LOCATION:` 앱 질문) · `/api/health` `from_snapshot false` · 콘솔 오류 0. (대표 GenRank 링크의 서버 curl 은 429 챌린지 → 브라우저·크롤러로 200 확인) |
 
 ## 7. 검색 노출 · 주소 구조 (v14 — 56개)
 
