@@ -109,6 +109,86 @@ def main():
     lines += ["", "## 가장 많이 인용된 도메인 10", ""]
     for dm, n in dom.most_common(10):
         lines.append(f"- {dm} — {n}건")
+    # ---- v14 새 수치: 1위 N회 · 언급 M회 · 지난주 대비 (원시 응답에서 직접) ----
+    lines += ["", "## v14 — 잔 행의 API 응답 수치 (원시 응답에서 직접)", ""]
+    try:
+        import importlib.util, unicodedata
+        from glass_data import DRINKS
+        def norm(x):
+            return re.sub(r"\s+", "", unicodedata.normalize("NFKC", x or "")).lower()
+        alias = {}
+        for dd in DRINKS:
+            for al in dd["aliases"]:
+                alias[norm(al)] = dd["id"]
+        def top1_key(resp):
+            ents = resp.get("entities") or []
+            best, bk = None, 99
+            for e in ents:
+                try:
+                    rk = int(e.get("rank") or 99)
+                except Exception:
+                    rk = 99
+                if rk < bk:
+                    bk, best = rk, (e.get("name") or "")
+            if not best:
+                return None, None
+            did = alias.get(norm(best))
+            return (("d:" + did) if did else ("n:" + norm(best))), best
+        def per_q(d, tw):
+            out = {}
+            for cat in CATS:
+                doc = d.get(f"categories/{cat}/questions?language=ko&limit=100") or {}
+                for q in doc.get("questions") or []:
+                    sl = q.get("slug")
+                    if sl == NON_ALCOHOL_SLUG:
+                        continue
+                    res = d.get(f"questions/{sl}/results?language=ko")
+                    if not res or res.get("week_start") != tw:
+                        continue
+                    cc = {}
+                    for r in res.get("responses") or []:
+                        k, _ = top1_key(r)
+                        if k:
+                            cc[k] = cc.get(k, 0) + 1
+                    out[sl] = cc
+            return out
+        cur = per_q(d, week)
+        spec = importlib.util.spec_from_file_location("snapshot_prev_data", os.path.join(APP_DIR, "snapshot_prev_data.py"))
+        pm = importlib.util.module_from_spec(spec); spec.loader.exec_module(pm)
+        pd = pm.load()
+        runs_p = pd["runs?language=ko&weeks=8"]
+        week_p = sorted([r["week_start"][:10] for r in runs_p.get("runs", []) if r.get("scope") == "national" and r.get("status") == "completed" and r.get("week_start")], reverse=True)[0]
+        prev = per_q(pd, week_p)
+        changed = 0
+        for sl, cc in cur.items():
+            if sl not in prev or not cc or not prev[sl]:
+                continue
+            ck = max(cc.items(), key=lambda kv: (kv[1], kv[0].startswith("d:"), kv[0]))[0]
+            pk = max(prev[sl].items(), key=lambda kv: (kv[1], kv[0].startswith("d:"), kv[0]))[0]
+            if ck != pk:
+                changed += 1
+        lines += ["| 항목 | 원시 응답에서 다시 센 값 | 방법 |", "|---|---|---|",
+                  (f"| 지난주({week_p}) → 이번 주({week}) 1위 바뀐 질문 | **{changed}개** / 비교 {len([s for s in cur if s in prev and cur[s] and prev[s]])}개 | 질문마다 6개 응답의 rank=1 엔티티(카탈로그 일치는 d:id, 아니면 n:이름) 다수결 — 동률은 카탈로그 술 우선 |")]
+        # 기본 질문(하이볼) 한 질문의 1위 N회 / 언급 M회
+        dq = "food-spirits-best-highball"
+        rq = d.get(f"questions/{dq}/results?language=ko") or {}
+        cc = cur.get(dq) or {}
+        top_key = max(cc.items(), key=lambda kv: (kv[1], kv[0].startswith("d:"), kv[0]))[0] if cc else None
+        top_entity = None
+        for r in rq.get("responses") or []:
+            k, nm = top1_key(r)
+            if k == top_key:
+                top_entity = nm
+                break
+        eid = None
+        for e in rq.get("entities") or []:
+            if e.get("name") == top_entity:
+                eid = e.get("id")
+        men = sum(int(c.get("mentions") or 0) for c in (rq.get("cells_4w") or {}).get("cells") or [] if c.get("entity_id") == eid)
+        lines.append(f"| 기본 질문({dq}) — 가장 여러 곳이 1위로 꼽은 ‘{top_entity}’ 의 1위 횟수 / 4주 언급 | **{cc.get(top_key, 0) if top_key else 0}회** / **{men}회** | responses rank=1 같은 엔티티 수 · cells_4w(4주) mentions 합 |")
+        lines.append(f"| 인용 출처 {len(cites)}건 중 네이버 블로그·카페 | **{sum(1 for x in cites if x in NAVER_BLOG)}건** | citations[].domain |")
+    except Exception as e:
+        lines.append(f"- (v14 수치 계산 실패: {type(e).__name__}: {e})")
     lines += ["", "재현: `python3 tools/verify_findings.py`", ""]
     open(OUT, "w", encoding="utf-8").write("\n".join(lines) + "\n")
     print("\n".join(lines))

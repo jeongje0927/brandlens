@@ -56,6 +56,11 @@ def main():
     shadow_html = len(re.findall(r"box-shadow|text-shadow|drop-shadow", html_style))
     radius = re.findall(r"border-radius\s*:\s*([^;]+);", css)
     radius_nonzero = [r.strip() for r in radius if r.strip() not in ("0", "0px", "none")]
+    # 시동 버튼(.ignite-btn)만 자동차 점화 버튼 모양의 원형(border-radius:50%) — 나머지 0이 아닌 값은 0건이어야 한다
+    ignite_round = [r for r in radius_nonzero if r.strip() == "50%"]
+    radius_other = [r for r in radius_nonzero if r.strip() != "50%"]
+    ignite_rule = ".ignite-btn {" in css and "border-radius: 50%" in css.split(".ignite-btn {", 1)[1].split("}", 1)[0]
+    radius_ok = len(radius_other) == 0 and (len(ignite_round) == 0 or (len(ignite_round) == 1 and ignite_rule))
     emoji = {f: len(EMOJI_RE.findall(t)) for f, t in src.items()}
     emoji_html = len(EMOJI_RE.findall(html_own))
     script_sets = [re.findall(r'<script[^>]+src="([^"]+)"', h) for h in pages.values()]
@@ -90,7 +95,7 @@ def main():
     lines.append(f"| 인라인 CSS 사본(glass_css.py)이 public/glass.css 와 같다 (서버리스 함수는 public/ 을 번들에 받지 못함) | glass_css.py {len(css_copy)}자 vs glass.css {len(css)}자 | {'같음 ✓' if css_copy_ok else '다름 ✗'} |")
     lines.append(f"| 흔한 AI 디자인 — 그라데이션을 쓰지 않는다 | glass.css `*-gradient` {grad_css}건 · HTML 인라인 style {grad_html}건 | {ok(grad_css == 0 and grad_html == 0)} |")
     lines.append(f"| 흔한 AI 디자인 — 그림자를 쓰지 않는다 | glass.css `box-shadow`/`text-shadow` {shadow_css}건 · HTML 인라인 style {shadow_html}건 | {ok(shadow_css == 0 and shadow_html == 0)} |")
-    lines.append(f"| 흔한 AI 디자인 — 둥근 모서리 카드가 없다 | `border-radius` 선언 {len(radius)}건 중 0이 아닌 값 {len(radius_nonzero)}건 | {ok(len(radius_nonzero) == 0)} |")
+    lines.append(f"| 흔한 AI 디자인 — 둥근 모서리 카드가 없다 | `border-radius` 선언 {len(radius)}건 중 0이 아닌 값 {len(radius_nonzero)}건 — 시동 버튼 원형 `.ignite-btn` 50% {len(ignite_round)}건(자동차 점화 버튼 모양) · 그 밖의 둥근 모서리 {len(radius_other)}건 | {ok(radius_ok)} |")
     lines.append(f"| 흔한 AI 디자인 — 이모지 아이콘이 없다 | CSS/JS/Python {sum(emoji.values())}개 · HTML(우리 화면) {emoji_html}개 | {ok(sum(emoji.values()) + emoji_html == 0)} |")
     lines.append(f"| 외부 UI 라이브러리·CDN·이미지에 기대지 않는다 | 페이지당 `<script src>` 최대 {max_scripts}개 {script_src} · `<img>` {img_tags}개 · 인라인 `<svg>` 페이지당 {svg_tags}개 · 외부 stylesheet/preload {len(ext_link)}개 | {ok(max_scripts <= 1 and script_src == ['/glass.js'] and img_tags == 0 and len(ext_link) == 0)} |")
     lines.append(f"| 화면 문구에 빈말이 없다 | " + " · ".join(f"“{w}” {n}" for w, n in banned.items()) + f" | {ok(sum(banned.values()) == 0)} |")
@@ -98,7 +103,7 @@ def main():
     lines.append("")
     lines.append("## 근거 — 무엇을 세었나")
     lines.append("")
-    lines.append("- 그라데이션·그림자·둥근 모서리: `public/glass.css` 전체(약 380줄)를 정규식으로 셈. 0이 아닌 `border-radius` 값은 없고, `border-radius: 0` 2건만 있다(버튼·입력 칸을 각지게).")
+    lines.append("- 그라데이션·그림자·둥근 모서리: `public/glass.css` 전체를 정규식으로 셈. 0이 아닌 `border-radius` 는 시동 버튼 `.ignite-btn` 의 `50%` 1건뿐(자동차 점화 버튼 모양의 원형 — v14 독창성 인터랙션)이고, 나머지는 `border-radius: 0` 뿐이다(버튼·입력 칸을 각지게).")
     lines.append("- 이모지: `public/glass.css` · `public/glass.js` · `glass_render.py` · `glass_pages.py` 와 우리 화면 HTML에서 이모지 문자 범위(U+1F000–U+1FAFF, U+2600–U+27BF) 0개. AI 답변 원문 인용(`.quote`)에 섞여 온 이모지(모델이 쓴 글)는 우리 화면 요소가 아니라 검사에서 뺐다.")
     lines.append("- 외부 자원: HTML의 `<script src>` 는 `/glass.js` 하나뿐이고, 외부 폰트 `<link>` 없음. 잔·로고·물방울·깃발은 모두 인라인 SVG(`<img>` 0개).")
     lines.append("- 색: `:root` 변수 `--paper #F4F0E6` · `--ink #1C1A17` · `--amber #B8731F`(액체 `#C8862A`) · `--red #8E1F12` · `--green #2F5D3A`. 대비비 15.26:1 · 10.65:1 · 5.09:1 · 7.84:1 · 5.55:1 (`docs/phone-check.md`).")

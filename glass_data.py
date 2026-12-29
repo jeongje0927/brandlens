@@ -201,22 +201,78 @@ DRINKS = [
 DRINK_BY_ID = {d["id"]: d for d in DRINKS}
 
 # GenRank.com 응답의 1위 엔티티 가운데 '마시는 술'이 아닌 것 (엔티티 이름 글자 그대로).
-# 술을 묻는 질문 23개 × AI 6곳 = 138편에서 1위 엔티티가 잡힌 122개를 전부 눈으로 확인해 고른 목록이다.
+# 술을 묻는 질문 23개 × AI 6곳 = 138편에서 1위 엔티티가 잡힌 답의 이름을 전부 눈으로 확인해 고른 목록이다.
+# 2026-12-27 주: 글렌캐런 글래스 트윈세트(위스키잔 세트) · 오션 언더락잔(위스키잔) · CU(편의점).
+# 2026-12-20 주에 확인됐던 이름도 함께 둔다(같은 이름이 다시 1위로 나오면 그대로 잡힌다).
 NON_DRINK_TOP1 = {
+    "글렌캐런 글래스 트윈세트": {"what": "위스키잔 세트"},
+    "오션 B00411 산마리노 언더락잔 양주잔 11oz 290ml": {"what": "위스키잔"},
+    "CU": {"what": "편의점"},
     "글랜캐런 글라스 위스키잔 크리스탈 컷 글렌캐런잔 집들이 선물": {"what": "위스키잔"},
     "아일랜드 온더락 글라스 위스키 언더락잔 양주잔 물컵 혼술 홈바 200ml": {"what": "위스키잔"},
     "덴로쿠 스낵믹스 294g": {"what": "맥주 안주 스낵"},
     "테라브루 수제맥주 밀키트 8리터 반주에일 외 6종": {"what": "맥주 양조 밀키트"},
-    "CU": {"what": "편의점"},
     "상구비어 (모란역)": {"what": "술집"},
 }
+
+# ---------------------------------------------------------------------------
+# 공공 데이터 — GenRank.com 밖에서 가져온 '언제 위험한가' (2a: 다른 데이터·기능 엮기)
+#   한국도로교통공단 교통사고분석시스템(TAAS) 음주운전 교통사고 2023~2025년 합계(경찰DB)
+#   · 사고 건수·사망: 2023년 13,042건 → 2024년 11,037건 → 2025년 10,351건(사망 121명) = 3년 34,430건
+#   경찰청 2025년 음주운전 단속 105,875건 · 재범률 44.0% (경찰청 2026-07-01 보도자료)
+#   원문: TAAS https://taas.koroad.or.kr · 공공데이터포털 https://www.data.go.kr/data/15087979/fileData.do
+# ---------------------------------------------------------------------------
+PUBLIC_DATA = {
+    "name": "도로교통공단 TAAS 음주운전 교통사고 시간대별 통계 (2023~2025년 합계) + 경찰청 2025년 음주운전 단속",
+    "taas_url": "https://taas.koroad.or.kr",
+    "portal_url": "https://www.data.go.kr/data/15087979/fileData.do",
+    "police_url": "http://iictv.com/detail.php?number=169660&thread=25r02",
+    "taas_years": "2023~2025",
+    "taas_total_accidents": 34430,
+    "taas_total_deaths": 418,
+    "police": {
+        "year": 2025, "enforcement": 105875, "recidivism_pct": 44.0,
+        "accidents": 10351, "deaths": 121,
+        "note": "경찰청 2026-07-01 보도자료 — 2025년 음주단속 105,875건(재범률 44.0%) · 음주사고 10,351건 · 사망 121명",
+    },
+    # 2시간 밴드별 음주운전 교통사고 건수·비중(TAAS 2023~2025 합계) · 전체 교통사고 중 음주운전 사고 비중(2024~2025 TAAS 두 표 결합)
+    "bands": [
+        {"start": 0,  "end": 2,  "label": "0~2시",  "accidents": 4900, "share": 14.2, "killed": 66, "drunk_share_in_all": 26.0},
+        {"start": 2,  "end": 4,  "label": "2~4시",  "accidents": 2978, "share": 8.6,  "killed": 59, "drunk_share_in_all": 28.5},
+        {"start": 4,  "end": 6,  "label": "4~6시",  "accidents": 2211, "share": 6.4,  "killed": 42, "drunk_share_in_all": 15.2},
+        {"start": 6,  "end": 8,  "label": "6~8시",  "accidents": 2091, "share": 6.1,  "killed": 21, "drunk_share_in_all": 5.6},
+        {"start": 8,  "end": 10, "label": "8~10시", "accidents": 1740, "share": 5.1,  "killed": 20, "drunk_share_in_all": 2.5},
+        {"start": 10, "end": 12, "label": "10~12시", "accidents": 1091, "share": 3.2, "killed": 7,  "drunk_share_in_all": 1.7},
+        {"start": 12, "end": 14, "label": "12~14시", "accidents": 1116, "share": 3.2, "killed": 17, "drunk_share_in_all": 1.6},
+        {"start": 14, "end": 16, "label": "14~16시", "accidents": 1591, "share": 4.6, "killed": 23, "drunk_share_in_all": 2.1},
+        {"start": 16, "end": 18, "label": "16~18시", "accidents": 2186, "share": 6.3, "killed": 16, "drunk_share_in_all": 2.5},
+        {"start": 18, "end": 20, "label": "18~20시", "accidents": 3257, "share": 9.5, "killed": 31, "drunk_share_in_all": 3.7},
+        {"start": 20, "end": 22, "label": "20~22시", "accidents": 5003, "share": 14.5, "killed": 57, "drunk_share_in_all": 9.1},
+        {"start": 22, "end": 24, "label": "22~24시", "accidents": 6266, "share": 18.2, "killed": 59, "drunk_share_in_all": 18.5},
+    ],
+}
+
+
+def drunk_band_for_hour(hour: int) -> dict:
+    """KST 시(hour) → 그 시각이 속한 2시간 밴드(TAAS)."""
+    hour = int(hour) % 24
+    for b in PUBLIC_DATA["bands"]:
+        if b["start"] <= hour < b["end"]:
+            return b
+    return PUBLIC_DATA["bands"][0]
+
+
+def drunk_peak_band(field: str = "share") -> dict:
+    return max(PUBLIC_DATA["bands"], key=lambda b: b[field])
+
 
 # 화면 아래 '바깥 자료' 목록
 DATA_SOURCES = [
     {"name": "도수·용량 (제품 표기)", "note": "2026년 국내 유통 제품 라벨·제조사/수입사 표기 기준. 리뉴얼·수입 시기에 따라 달라질 수 있다. 소주 도수는 2026년 저도화(참이슬 후레쉬·처음처럼·새로·진로 15.7%) 반영."},
     {"name": "Widmark 분배계수·분해 속도", "note": "r 남 0.68 · 여 0.55, 시간당 0.015%p (문헌 범위 0.010~0.025), 에탄올 0.789 g/mL.", "url": "https://wsp.wa.gov/breathtest/docs/webdms/Studies_Articles/Widmarks%20Equation%2003-07-2002.pdf"},
     {"name": "도로교통법 제44조④·시행규칙 별표 28·제148조의2③", "note": "0.03% 이상이면 '술에 취한 상태', 0.03~0.08% 미만은 면허 정지 100점, 0.08% 이상은 면허 취소.", "url": "https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1032817423"},
-    {"name": "GenRank.com API v2", "note": "질문별 AI 6곳 답변·추천 엔티티·순위·원문, 측정 주 2026-12-20.", "url": "https://www.genrank.com/data/api"},
+    {"name": "도로교통공단 TAAS 음주운전 교통사고 시간대별 통계 · 경찰청 2025년 단속", "note": "2023~2025년 음주운전 사고 34,430건 — 건수 1위 22~24시(6,266건, 18.2%), 전체 교통사고 중 음주 비중 1위 2~4시(28.5%). 경찰청 2025년 단속 105,875건 · 재범률 44.0% · 음주사고 10,351건(사망 121명).", "url": "https://taas.koroad.or.kr"},
+    {"name": "GenRank.com API v2", "note": "질문별 AI 6곳 답변·추천 엔티티·순위·원문·4주 셀(cells_4w), 측정 주는 매주 일요일 00:00 KST에 새로 잡힌다(현재 2026-12-27 주).", "url": "https://www.genrank.com/data/api"},
 ]
 
 DISCLAIMER = (

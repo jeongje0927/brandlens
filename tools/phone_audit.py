@@ -85,7 +85,7 @@ async def main():
             page = await ctx.new_page()
             await page.goto(BASE + "/", wait_until="networkidle")
             geo[w] = await page.evaluate("""() => {
-                const ids = ['h1','.lede','.hero-fact','.sixglass','#qSel','#sixGlasses','.mg-sum','.bac-big','.band','#underText','#drinkSel','#glasses','#saveBtn','#icsLink','.six-sum'];
+                const ids = ['h1','.lede','#weeklyHook','.hero-fact','#igniteBtn','#igniteVerdict','#addGlassBtn','#hourSlider','#morningIcs','#qSel','#drinkSel','.bac-big','.band','#underText','#glasses','#icsLink','.sixglass','#sixGlasses','.mg-sum','.six-sum'];
                 const out = {};
                 for (const s of ids) { const e = document.querySelector(s); if (e) { const r = e.getBoundingClientRect(); out[s] = [Math.round(r.top), Math.round(r.bottom)]; } }
                 return out;
@@ -121,8 +121,12 @@ async def main():
         L.append(f"| `{k}` | {a[0]}~{a[1]} | {c[0]}~{c[1]} |")
     g1440, g390 = geo.get(1440, {}), geo.get(390, {})
     if g1440 and g390:
-        L.append(f"\n- 1440×900: 제목·한 줄 소개·발견 세 줄·내 잔(0.050% {g1440['.bac-big'][0]}~{g1440['.bac-big'][1]}px)·질문/술 선택·스텝퍼·.ics 알림·결과 복사 버튼이 모두 900px 안(.ics 끝 {g1440.get('#icsLink',[0,0])[1]}px)에 들어오고, 여섯 잔이 {g1440['#sixGlasses'][0]}px부터 이어집니다.")
-        L.append(f"- 390×844: 제목·한 줄 소개·발견 세 줄·눈금 잔·0.050%·판정·「어젯잔 저장 — 내일 아침 다시 보기」 버튼({g390.get('#saveBtn',[0,0])[0]}~{g390.get('#saveBtn',[0,0])[1]}px)·질문 선택·술 선택까지 844px 안(질문 선택 끝 {g390['#qSel'][1]}px, 술 선택 끝 {g390['#drinkSel'][1]}px)에 들어오고, 스텝퍼 첫 줄이 {g390['#glasses'][0]}~{g390['#glasses'][1]}px, 여섯 잔이 {g390['#sixGlasses'][0]}px부터 이어집니다.")
+        first390 = max(g390['#igniteBtn'][1], g390['#addGlassBtn'][1], g390['#hourSlider'][1], g390['#morningIcs'][1], g390['#qSel'][1], g390['#drinkSel'][1]) <= 844
+        first1440 = max(g1440['#igniteBtn'][1], g1440['#addGlassBtn'][1], g1440['#hourSlider'][1], g1440['#morningIcs'][1], g1440['#qSel'][1], g1440['#drinkSel'][1]) <= 900
+        L.append(f"\n- **첫 화면 390×844 안에 조작 → 값·판정이 바로 바뀌는 것 전부**: 시동 버튼({g390['#igniteBtn'][0]}~{g390['#igniteBtn'][1]}px) · 판정 문장({g390['#igniteVerdict'][0]}~{g390['#igniteVerdict'][1]}px) · 한 잔 더/빼기({g390['#addGlassBtn'][0]}~{g390['#addGlassBtn'][1]}px) · 시간 흐르기 슬라이더({g390['#hourSlider'][0]}~{g390['#hourSlider'][1]}px) · 내일 아침 7시 알림(.ics)({g390['#morningIcs'][0]}~{g390['#morningIcs'][1]}px) · 질문 선택({g390['#qSel'][0]}~{g390['#qSel'][1]}px) · 술 선택({g390['#drinkSel'][0]}~{g390['#drinkSel'][1]}px) → **{'PASS' if first390 else 'FAIL'}** (최대 끝 {max(g390['#igniteBtn'][1], g390['#addGlassBtn'][1], g390['#hourSlider'][1], g390['#morningIcs'][1], g390['#qSel'][1], g390['#drinkSel'][1])}px ≤ 844)")
+        L.append(f"- 1440×900: 제목·한 줄 소개·지난주 훅·발견 1줄·시동 버튼·판정·한 잔 더/빼기·시간 슬라이더·아침 7시 .ics·질문/술 선택·아침 7시 .ics 가 모두 900px 안 → **{'PASS' if first1440 else 'FAIL'}** (최대 끝 {max(g1440['#igniteBtn'][1], g1440['#addGlassBtn'][1], g1440['#hourSlider'][1], g1440['#morningIcs'][1], g1440['#qSel'][1], g1440['#drinkSel'][1])}px ≤ 900); 눈금 잔·0.050% 는 {g1440.get('.bac-big',[0,0])[0]}~{g1440.get('.bac-big',[0,0])[1]}px, 여섯 잔은 {g1440['#sixGlasses'][0]}px부터.")
+        L.append(f"- 390×844: 위 조작 뒤에 눈금 잔·0.050%({g390.get('.bac-big',[0,0])[0]}~{g390.get('.bac-big',[0,0])[1]}px) · 스텝퍼 첫 줄({g390['#glasses'][0]}~{g390['#glasses'][1]}px) · 여섯 잔({g390['#sixGlasses'][0]}px~)이 이어집니다.")
+        print("first-screen 390:", "PASS" if first390 else "FAIL", "| 1440:", "PASS" if first1440 else "FAIL")
     L.append("\n## 색 대비 (WCAG 2.1 상대휘도)\n")
     L.append("| 글자 | 바탕 | 대비 |")
     L.append("|---|---|---|")

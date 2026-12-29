@@ -32,6 +32,7 @@ AMBER = (184, 115, 31)
 RED = (142, 31, 18)
 W = 1200
 H = 630
+WEEK_LABEL = [""]
 
 
 def font(size: int, kind: str = "sans"):
@@ -100,7 +101,9 @@ def base_card(kicker, title_lines, sub_lines, level=0.5, title_size=70):
             y += int(sz * 1.42)
     draw_glass(d, level=level)
     d.line([(70, H - 66), (W - 70, H - 66)], fill=RULE, width=2)
-    d.text((70, H - 52), "출처: GenRank.com · 측정 주 2026-12-20 · 도수는 제품 표기", font=font(19, "mono"), fill=MUTED)
+    # 측정 주 라벨은 main() 이 이번 주 스냅샷에서 채운다 (WEEK_LABEL[0])
+    wk_txt = WEEK_LABEL[0] or "확인 중"
+    d.text((70, H - 52), f"출처: GenRank.com · 측정 주 {wk_txt} · 도수는 제품 표기", font=font(19, "mono"), fill=MUTED)
     return img
 
 
@@ -111,14 +114,15 @@ def main():
 
     st = ge.state()
     wk = week_label(st["week"])
+    WEEK_LABEL[0] = wk
     n = 0
 
     # 홈
     base_card(
         f"출처: GenRank.com · {wk}",
         ["어젯잔"],
-        [("어제 마신 그 잔, 지금 피에 얼마나 남았나.", 32, INK2),
-         ("AI 6곳이 연말 술자리로 추천한 술의 도수로 계산합니다. 잔에 그어진 두 선은 0.03% 면허정지 · 0.08% 면허취소.", 22, MUTED)],
+        [("어제 마신 그 잔, 지금 시동이 걸리나.", 32, INK2),
+         ("2초 꾹 누르는 시동 버튼 — 잠김·열림. 잔에 그어진 두 선은 0.03% 면허정지 · 0.08% 면허취소.", 22, MUTED)],
     ).save(os.path.join(OUT_DIR, "home.png")); n += 1
 
     base_card(
@@ -196,7 +200,17 @@ def main():
             title_size=52,
         ).save(os.path.join(OUT_DIR, f"d-{d['id']}.png")); n += 1
 
-    print("wrote", n, "og images to", OUT_DIR)
+    # 이번 주에 없는 질문·술의 옛 OG 그림은 지운다 (사이트맵·og:image 와 파일 1:1)
+    keep = {"home.png", "how.png", "found.png", "design.png"}
+    keep |= {f"cat-{k}.png" for k in ("products-food-spirits", "products-food-beer", "products-food-wine")}
+    keep |= {f"q-{q['slug']}.png" for q in st["questions"]}
+    keep |= {f"d-{d['id']}.png" for d in st["drinks"] if d.get("top1", 0) > 0}
+    removed = 0
+    for fn in os.listdir(OUT_DIR):
+        if fn.endswith(".png") and fn not in keep:
+            os.remove(os.path.join(OUT_DIR, fn))
+            removed += 1
+    print("wrote", n, "og images to", OUT_DIR, "· removed stale", removed)
 
 
 if __name__ == "__main__":

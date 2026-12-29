@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import datetime
+import html as _html
 import json
 import os
 import re
@@ -101,7 +102,9 @@ def main():
     L.append(f"- `/sitemap.xml`: HTTP {st} · URL **{len(locs)}개** — " + " · ".join(f"{k} {v}" for k, v in c.items()))
     st2, rb, _ = fetch("/robots.txt")
     L.append(f"- `/robots.txt`: HTTP {st2}\n```\n{rb.strip()}\n```")
-    L.append("\n- og 그림: 페이지별 PNG 61장 (`public/og/` · home·how·found·design·분류 3·질문 23·술 31). 페이지마다 `og:image` 절대 주소·`og:image:width=1200`·`og:image:height=630`.")
+    _og_dir = os.path.join(APP_DIR, "public", "og")
+    _og_n = len([x for x in os.listdir(_og_dir) if x.endswith(".png")]) if os.path.isdir(_og_dir) else 0
+    L.append(f"\n- og 그림: 페이지별 PNG {_og_n}장 (`public/og/`). 페이지마다 `og:image` 절대 주소·`og:image:width=1200`·`og:image:height=630`. `python3 tools/make_og.py` 로 이번 측정 주 기준으로 다시 만든다.")
     L.append("- JSON-LD: 홈 WebApplication + BreadcrumbList · 질문 QAPage + BreadcrumbList · 술 BreadcrumbList · 분류 CollectionPage · /how FAQPage + BreadcrumbList · /found Article + BreadcrumbList · /design WebPage + BreadcrumbList.")
 
     # ---- 전수 점검: 사이트맵의 모든 URL을 하나하나 열어 페이지마다 제목·설명·canonical·og:image 가 따로 있는지 ----
@@ -110,8 +113,8 @@ def main():
     for u in locs:
         p = u.replace(SITE, "") or "/"
         st_, h_, hd_ = fetch(p)
-        t_ = (re.search(r"<title>(.*?)</title>", h_) or [None, ""])[1]
-        d_ = (re.search(r'name="description" content="(.*?)"', h_) or [None, ""])[1]
+        t_ = _html.unescape((re.search(r"<title>(.*?)</title>", h_) or [None, ""])[1])
+        d_ = _html.unescape((re.search(r'name="description" content="(.*?)"', h_) or [None, ""])[1])
         c_ = (re.search(r'rel="canonical" href="(.*?)"', h_) or [None, ""])[1]
         o_ = (re.search(r'property="og:image" content="(.*?)"', h_) or [None, ""])[1]
         rob_ = hd_.get("X-Robots-Tag") or hd_.get("x-robots-tag") or ""
@@ -141,6 +144,23 @@ def main():
     L.append("|---|---|---|---|")
     for r in allrows:
         L.append(f"| `{r['path']}` | {r['title']} | {len(r['desc'])}자 | `{r['og'].split('/og/')[-1]}` |")
+    # ---- seo_manifest() → docs/seo-manifest.json (모든 주소의 title·description·canonical·og:image 한 표) ----
+    if not base:
+        import glass_pages
+        from glass_engine import state as _st
+        man = glass_pages.seo_manifest(_st())
+        man_path = os.path.join(APP_DIR, "docs", "seo-manifest.json")
+        json.dump({"site": SITE, "generator": "glass_pages.seo_manifest() · python3 tools/seo_dump.py",
+                   "count": len(man), "pages": man}, open(man_path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        by_path = {r["path"]: r for r in allrows}
+        match = sum(1 for m in man if m["path"] in by_path and by_path[m["path"]]["title"] == m["title"]
+                    and by_path[m["path"]]["desc"] == m["description"]
+                    and by_path[m["path"]]["canon"] == m["canonical"] and by_path[m["path"]]["og"] == m["og_url"])
+        L.append("\n## 주소별 meta 한 표 — `glass_pages.seo_manifest()` → `docs/seo-manifest.json`\n")
+        L.append(f"- manifest 항목 **{len(man)}개** · 사이트맵 URL **{len(locs)}개** · 개수 같음: **{len(man) == len(locs)}**")
+        L.append(f"- manifest 값 = 실제 응답 HTML 의 `<title>`·`meta description`·`canonical`·`og:image` 와 같은 항목: **{match}/{len(man)}**")
+        L.append("- 각 항목: `path` · `kind` · `title` · `description` · `canonical` · `og_image` · `og_url` · `lastmod` · `week_start`")
+        print("wrote seo manifest:", man_path, len(man), "pages, match", match)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     open(OUT, "w", encoding="utf-8").write("\n".join(L))
     print("wrote", OUT, "rows", len(rows))

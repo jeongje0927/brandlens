@@ -167,6 +167,54 @@ def _load_results(slug: str):
     return d
 
 
+def _bulk_to_per_slug(bulk: dict) -> dict:
+    """GET /questions/results(BulkResultsResponse) → {slug: `/questions/{slug}/results` 모양 문서}."""
+    meta = dict(bulk.get("meta") or {})
+    out = {}
+    for r in bulk.get("results") or []:
+        q = r.get("question") or {}
+        slug = q.get("slug")
+        if not slug:
+            continue
+        rs = r.get("responses") or []
+        resp0 = rs[0] if rs else {}
+        out[slug] = {
+            "question": q,
+            "week_start": r.get("week_start"),
+            "methodology_version": r.get("methodology_version"),
+            "models": r.get("models") or [],
+            "responses": rs,
+            "cells_4w": r.get("cells_4w") or {},
+            "entities": r.get("entities") or [],
+            "meta": {
+                "week_start": r.get("week_start"),
+                "measured_at": resp0.get("measured_at") or meta.get("measured_at"),
+                "generated_at": meta.get("generated_at"),
+                "methodology_version": r.get("methodology_version") or meta.get("methodology_version"),
+            },
+        }
+    return out
+
+
+def _load_bulk_results(slugs: list[str]) -> dict:
+    """질문 결과를 **한 번에** 읽는다 — GET /questions/results?slugs=a,b,c&language=ko (50개까지 · 요청 1회).
+
+    질문 39개를 질문마다 따로 부르면 39회 → 분당 한도(30회)에 걸려 429 → 부분 데이터가 된다.
+    질문 목록·결과를 합쳐 요청 1회(runs 1 + models 1 + categories 4 + bulk 1 = 7회/분 이내)로 줄인다.
+    """
+    out = {}
+    for i in range(0, len(slugs), 50):
+        chunk = slugs[i:i + 50]
+        params = [("slugs", ",".join(chunk)), ("language", "ko")]
+        d = genrank_get("questions/results", params, ttl=300)
+        _remember_live("questions/results", params, d)
+        per = _bulk_to_per_slug(d)
+        for slug, doc in per.items():
+            _remember_live(f"questions/{slug}/results", {"language": "ko"}, doc)
+        out.update(per)
+    return out
+
+
 def _snap(path: str, params=None):
     """저장해 둔 마지막 성공 API 응답(스냅샷)에서 같은 키를 꺼낸다 — 네트워크를 쓰지 않는다."""
     try:
@@ -186,6 +234,15 @@ def _snap_week_info():
         return genrank_api.pick_week(doc, "ko")
     except Exception:
         return None
+
+
+def _prev_counts() -> dict:
+    """지난주 같은 질문에서 각 술/엔티티를 1위로 꼽은 모델 수 (prev_week.py · 없으면 빈 dict)."""
+    try:
+        import prev_week
+        return getattr(prev_week, "PREV_QUESTION_COUNTS", {}) or {}
+    except Exception:
+        return {}
 
 
 def _models_from_doc(d):
@@ -209,14 +266,13 @@ def _build_snapshot_state(snap_only: bool = False, week: dict | None = None):
     if week is None:
         week = genrank_api.latest_week("ko") if not snap_only else (_snap_week_info() or {})
     week_start = week.get("week_start")
+    results = {}
     if snap_only:
         models_meta = _models_from_doc(_snap("models", {"language": "ko"}))
         q_loader = lambda ck: ((_snap(f"categories/{ck}/questions", {"language": "ko", "limit": 100}) or {}).get("questions") or [])
-        r_loader = lambda slug: _snap(f"questions/{slug}/results", {"language": "ko"})
     else:
         models_meta = _load_models()
         q_loader = _load_questions
-        r_loader = _load_results
 
     targets = []
     for cat_key, cat_label in CATEGORY_KEYS:
@@ -227,16 +283,17 @@ def _build_snapshot_state(snap_only: bool = False, week: dict | None = None):
         for q in qs:
             targets.append((cat_key, cat_label, q))
 
-    def _fetch(item):
-        cat_key, cat_label, q = item
-        try:
-            return item, r_loader(q.get("slug"))
-        except ApiError:
-            return item, None
-
-    results = {}
-    with ThreadPoolExecutor(max_workers=6) as ex:
-        for (cat_key, cat_label, q), res in ex.map(_fetch, targets):
+    if snap_only:
+        for cat_key, cat_label, q in targets:
+            res = _snap(f"questions/{q.get('slug')}/results", {"language": "ko"})
+            if res is not None:
+                results[q.get("slug")] = (cat_key, cat_label, q, res)
+    else:
+        # 새 주 다시 읽기: 질문 목록(4회) 뒤 결과는 **일괄 1회**(/questions/results?slugs=)로 읽는다.
+        slugs = [q.get("slug") for _, _, q in targets if q.get("slug")]
+        bulk = _load_bulk_results(slugs)
+        for cat_key, cat_label, q in targets:
+            res = bulk.get(q.get("slug"))
             if res is not None:
                 results[q.get("slug")] = (cat_key, cat_label, q, res)
 
@@ -255,12 +312,27 @@ def _build_snapshot_state(snap_only: bool = False, week: dict | None = None):
             if nm and e.get("slug"):
                 ent_slug[nm] = e.get("slug")
                 ent_slug[_norm(nm)] = e.get("slug")
+        # API 응답의 4주 셀(cells_4w) — 엔티티별 언급·시행 횟수. 잔 행의 '언급 M회'에 쓴다.
+        ent_id_by_name = {}
+        for e in res.get("entities") or []:
+            if e.get("name"):
+                ent_id_by_name[e.get("name")] = e.get("id")
+        cells_by_ent = {}
+        for c in (res.get("cells_4w") or {}).get("cells") or []:
+            eid = c.get("entity_id")
+            if not eid:
+                continue
+            cell = cells_by_ent.setdefault(eid, {"trials": 0, "mentions": 0, "models": 0})
+            cell["trials"] += int(c.get("trials") or 0)
+            cell["mentions"] += int(c.get("mentions") or 0)
+            cell["models"] += 1
         model_rows = []
         for resp in res.get("responses") or []:
             mid = resp.get("model_id") or ""
             meta = models_meta.get(mid) or {}
             ents = resp.get("entities") or []
             top = _top_entity(ents)
+            cell = cells_by_ent.get(ent_id_by_name.get(top[0]) if top else None) or {}
             model_rows.append({
                 "model_id": mid,
                 "model_name": meta.get("name") or mid.split("/")[-1],
@@ -275,7 +347,21 @@ def _build_snapshot_state(snap_only: bool = False, week: dict | None = None):
                 "text_len": len(resp.get("response_text") or ""),
                 "text": (resp.get("response_text") or ""),
                 "citations": [c.get("domain") for c in (resp.get("citations") or []) if c],
+                "mentions_4w": int(cell.get("mentions") or 0),
+                "trials_4w": int(cell.get("trials") or 0),
             })
+        # API 응답 수치 — 이 질문에서 같은 술을 1위로 꼽은 모델 수 / 지난주 같은 질문에서 그 술을 1위로 꼽은 수
+        key_counts: dict[str, int] = {}
+        for m in model_rows:
+            key = ("d:" + m["drink_id"]) if m.get("drink_id") else (("n:" + _norm(m["top_name"])) if m.get("top_name") else None)
+            m["top_key"] = key
+            if key:
+                key_counts[key] = key_counts.get(key, 0) + 1
+        prev_counts = _prev_counts().get(slug) or {}
+        for m in model_rows:
+            k = m.get("top_key")
+            m["top1_count"] = key_counts.get(k, 0) if k else 0
+            m["prev_top1_count"] = prev_counts.get(k, 0) if k else 0
         q_entries.append({
             "slug": slug,
             "text": text,
@@ -287,6 +373,8 @@ def _build_snapshot_state(snap_only: bool = False, week: dict | None = None):
             "models": model_rows,
             "week_start": res.get("week_start"),
             "measured_at": res.get("meta", {}).get("measured_at"),
+            "cells_meta": {"from_week": (res.get("cells_4w") or {}).get("from_week"), "to_week": (res.get("cells_4w") or {}).get("to_week"), "cells": len((res.get("cells_4w") or {}).get("cells") or [])},
+            "key_counts": key_counts,
         })
 
     # 통계 — 술 질문(무알콜 맥주 제외) 기준
@@ -468,7 +556,10 @@ def state():
             st["served_by"] = "saved API responses (새 주 다시 읽기 실패 · 안내 배너)"
 
     st["snapshot_hits"] = genrank_api.SNAPSHOT_HITS["n"] - h0
-    st["from_snapshot"] = (degraded or st["snapshot_hits"] >= notice_min) and notice_min < 999
+    # 지연 안내 배너는 '저장 응답으로 그린 경우(degrated)'에만 — 정상 live 다시 읽기(live 경로)에서는
+    # 호출 수/스냅샷 히트 수와 무관하게 뜨지 않는다(예전 45회 호출 → 정상 live 인데도 배너가 뜨던 오탐 수정).
+    live_served = str(st.get("served_by") or "").startswith("live")
+    st["from_snapshot"] = (bool(degraded) or ((not live_served) and notice_min < 999 and st["snapshot_hits"] >= notice_min)) and notice_min < 999
     REFRESH_LOG["last_check_at"] = _now_kst()
     if live_ok and live_week:
         REFRESH_LOG["last_live_week"] = live_week.get("week_start")
@@ -685,6 +776,11 @@ def six_glass(q):
         rows.append({
             "model_id": m.get("model_id"), "model_name": m.get("model_name"),
             "top_name": m.get("top_name"), "top_slug": m.get("top_slug"),
+            "top_key": m.get("top_key"),
+            "top1_count": m.get("top1_count") or 0,
+            "mentions_4w": m.get("mentions_4w") or 0,
+            "trials_4w": m.get("trials_4w") or 0,
+            "prev_top1_count": m.get("prev_top1_count") or 0,
             "quote": m.get("quote") or "", "glass": glass,
         })
     known = [r for r in rows if r.get("glass")]
@@ -700,8 +796,55 @@ def six_glass(q):
     }
 
 
+def weekly_change(st=None) -> dict:
+    """지난주(prev_week.PREV_WEEK_START) 대비 이번 주 1위가 바뀐 질문·술 — 첫 화면 재방문 훅.
+
+    질문마다 '가장 여러 모델이 1위로 꼽은 술'(동률이면 키 순)을 지난주와 견준다.
+    """
+    st = st or state()
+    try:
+        import prev_week
+    except Exception:
+        return {"prev_week": None, "n_changed_q": 0, "n_changed_drinks": 0, "changes": [], "new_top1_drinks": [], "compared": 0}
+    prev_win = getattr(prev_week, "PREV_QUESTION_WINNER", {}) or {}
+    prev_top1 = getattr(prev_week, "PREV_DRINK_TOP1", {}) or {}
+    name_by_key = {}
+    for q in st["questions"]:
+        for m in q["models"]:
+            if m.get("top_key"):
+                name_by_key.setdefault(m["top_key"], m.get("top_name") or "")
+    changes = []
+    compared = 0
+    for q in st["questions"]:
+        pw = prev_win.get(q["slug"])
+        if not pw:
+            continue
+        compared += 1
+        kc = q.get("key_counts") or {}
+        if not kc:
+            continue
+        cur_key = max(kc.items(), key=lambda kv: (kv[1], kv[0].startswith("d:"), kv[0]))[0]
+        if cur_key != pw.get("key"):
+            changes.append({
+                "slug": q["slug"], "text": q["text"],
+                "prev": pw.get("name"), "prev_count": pw.get("count"),
+                "curr": name_by_key.get(cur_key) or cur_key.split(":", 1)[-1], "curr_count": kc[cur_key],
+                "curr_key": cur_key,
+            })
+    changed_keys = {c["curr_key"] for c in changes}
+    new_top1 = [d for d in st["drinks"] if d.get("top1", 0) > 0 and not prev_top1.get(d["id"])]
+    return {
+        "prev_week": getattr(prev_week, "PREV_WEEK_START", None),
+        "compared": compared,
+        "n_changed_q": len(changes),
+        "n_changed_drinks": len(changed_keys),
+        "changes": changes,
+        "new_top1_drinks": [{"id": d["id"], "name": d["name"], "top1": d["top1"]} for d in new_top1],
+    }
+
+
 def six_glass_summary(st=None):
-    """질문 23개 전체 — ‘6곳 1위를 한 잔씩’의 합계가 기준선을 넘는 질문 수."""
+    """술 질문 전체 — ‘6곳 1위를 한 잔씩’의 합계가 기준선을 넘는 질문 수."""
     st = st or state()
     rows = []
     for q in st["questions"]:

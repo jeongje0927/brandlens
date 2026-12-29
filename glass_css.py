@@ -402,4 +402,123 @@ main { display: block; }
   .readout-actions { gap: 6px; margin-top: 8px; }
   .readout-actions .btn { font-size: 12.5px; padding: 0 8px; text-align: center; }
 }
+
+/* ==========================================================================
+   v14 — 시동 버튼(원형) · 한 잔 더/빼기 · 시간 흐르기 · 자동 저장 · 지난주 훅 · 자료 옆 출처
+   ========================================================================== */
+.calcform { display: block; }
+.hero-hook { margin-top: 6px; font-size: 12.5px; color: var(--ink-2); border-left: 3px solid var(--amber); padding-left: 9px; line-height: 1.5; }
+.hero-hook b { color: var(--ink); }
+.src-wrap { margin-top: 6px; font-family: var(--mono); font-size: 11px; color: var(--muted); line-height: 1.5; }
+.src-line { display: inline; }
+.src-a { color: var(--amber-ink); text-decoration: none; border-bottom: 1px dotted var(--rule-strong); }
+.src-a:hover { color: var(--red); border-bottom-color: var(--red); }
+
+/* ---------- 시동 버튼 ---------- */
+.ignite { max-width: 1120px; margin: 0 auto; padding: 4px 28px 10px; }
+.ignite-wrap { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px 26px; align-items: center; }
+.ignite-btn { position: relative; width: 200px; height: 200px; border-radius: 50%; border: 2px solid var(--ink); background: var(--paper-3); padding: 0; display: grid; place-items: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.ignite-btn:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+.ignite-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ignite-track { fill: none; stroke: var(--rule); stroke-width: 5; }
+.ignite-fill { fill: none; stroke: #C8862A; stroke-width: 7; stroke-linecap: butt; transition: stroke-dashoffset 0.25s linear; }
+.ignite-holdring { fill: none; stroke: var(--red); stroke-width: 5; opacity: 0; transition: opacity 0.12s linear; }
+.ignite-btn.is-holding .ignite-holdring { opacity: 1; }
+.ignite-inner { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1.1; pointer-events: none; }
+.ignite-cap { font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; color: var(--muted); }
+.ignite-word { font-family: var(--serif); font-size: 34px; font-weight: 900; letter-spacing: -0.03em; }
+.ignite-btn.is-locked .ignite-word { color: var(--red); }
+.ignite-btn.is-open .ignite-word { color: var(--green); }
+.ignite-btn.is-nodata .ignite-word { color: var(--muted); font-size: 22px; }
+.ignite-btn.is-nodata .ignite-fill { stroke: var(--rule); }
+.ignite-bac { font-family: var(--serif); font-weight: 900; font-size: 34px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.ignite-bac .pct { font-size: 0.5em; font-weight: 700; margin-left: 2px; }
+.ignite-hold { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 2px; }
+.ignite-btn.is-checked { border-width: 3px; }
+.ignite-side { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.ignite-verdict { font-family: var(--serif); font-size: clamp(18px, 2.2vw, 24px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; }
+.ignite-under { font-size: 13px; color: var(--ink-2); }
+.quick { display: flex; gap: 8px; }
+.quick-btn { flex: 1 1 0; min-height: 50px; font-size: 16px; font-weight: 700; }
+.quick-time { display: flex; flex-direction: column; gap: 2px; }
+.range { width: 100%; height: 44px; margin: 0; accent-color: var(--amber); }
+.tilt-btn { align-self: flex-start; min-height: 44px; }
+.btn-morning { background: var(--amber-soft); border: 2px solid var(--ink); font-weight: 700; }
+.btn-morning:hover { background: var(--amber-soft); }
+.pickbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin-top: 10px; }
+.ignite-src { margin-top: 6px; }
+.ignite-auto b { color: var(--ink-2); }
+.risk-now { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--rule); font-size: 12px; color: var(--ink-2); line-height: 1.55; }
+.risk-now b { color: var(--ink); }
+
+/* 잔 행 API 응답 수치 */
+.mg-est { display: block; font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: center; padding: 0 4px 4px; line-height: 1.35; }
+.mg-est b { color: var(--ink-2); font-weight: 700; }
+.mg-delta { color: var(--red); }
+.mg-est-none { color: var(--muted-2); }
+
+/* /design 시동 버튼 3상태 */
+.ignite-samples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 6px 0 12px; }
+.ignite-sample { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 1px solid var(--rule-strong); background: var(--paper-3); padding: 12px 10px; text-align: center; }
+.ignite-sample .ignite-btn { width: 150px; height: 150px; pointer-events: none; }
+.ignite-sample .ignite-word { font-size: 26px; }
+.ignite-sample .ignite-bac { font-size: 26px; }
+.ignite-sample .ignite-verdict { font-size: 14px; }
+.ignite-sample .ignite-under { font-size: 11.5px; color: var(--muted); }
+.slow-notice { position: relative; }
+
+@media (max-width: 900px) {
+  .ignite-samples { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .ignite { padding: 2px 16px 8px; }
+  .ignite-wrap { grid-template-columns: 1fr; gap: 6px; justify-items: center; }
+  .ignite-btn { width: 168px; height: 168px; }
+  .ignite-word { font-size: 28px; }
+  .ignite-bac { font-size: 28px; }
+  .ignite-side { width: 100%; gap: 5px; }
+  .ignite-verdict { font-size: 17px; }
+  .ignite-under { font-size: 12px; }
+  .quick-btn { min-height: 46px; font-size: 15px; }
+  .pickbar { grid-template-columns: 1fr; gap: 6px; margin-top: 6px; }
+  .hero-hook { font-size: 11.5px; margin-top: 4px; padding-left: 7px; }
+  .risk-now { font-size: 11px; }
+  .ignite-src { font-size: 11px; }
+  .ignite-sample .ignite-btn { width: 130px; height: 130px; }
+  .ignite-sample .ignite-word { font-size: 22px; }
+  .ignite-sample .ignite-bac { font-size: 22px; }
+  .mg-est { font-size: 11px; }
+}
+
+/* v14-2 휴대폰 첫 화면(390×844) 안에 질문·술 선택까지 — 여백 줄이기 */
+@media (max-width: 600px) {
+  .ignite-side { gap: 4px; }
+  .ignite .quick-time .flabel { font-size: 11px; line-height: 1.3; }
+  #abvline { display: none; }
+  .pickbar .flabel .fnote { display: none; }
+  .ignite-src { display: none; }
+  .hero-fact { margin-top: 3px; }
+  .hero-hook { margin-top: 3px; }
+  .ignite .actions { margin-top: 0; }
+}
+
+@media (max-width: 600px) {
+  .ignite-btn { width: 150px; height: 150px; }
+  .ignite-word { font-size: 25px; }
+  .ignite-bac { font-size: 25px; }
+  .ignite-verdict { font-size: 16px; line-height: 1.25; }
+  .pickbar { gap: 4px; }
+  .pickbar .field { gap: 2px; }
+  .pickbar .flabel { line-height: 1.2; }
+  .ignite { padding-bottom: 4px; }
+  .hero { padding-bottom: 4px; }
+  .hero-fact { line-height: 1.4; }
+}
+
+@media (max-width: 600px) {
+  .ignite-btn { width: 136px; height: 136px; }
+  .ignite-word { font-size: 23px; }
+  .ignite-bac { font-size: 23px; }
+  .quick-btn { min-height: 44px; }
+}
 """
